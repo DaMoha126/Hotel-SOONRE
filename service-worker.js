@@ -1,5 +1,5 @@
-const CACHE='hotel-soonre-staff-v24';
-const ASSETS=['./index.html','./hotelsoonre.html','./app.js','./account-security.js?v=24','./messagerie.js?v=24','./messagerie.css?v=24','./staff-alerts.js?v=24','./analyses.js?v=21','./analyses.css?v=21','./theme.css?v=22','./theme.js','./workspace.js?v=20','./experience.js?v=22','./assets/workspace-lobby.jpg','./reliability.js','./setup-accounts.js','./housekeeping.js','./stay-billing.js','./manifest.webmanifest','./icon.svg','./vendor/purify.min.js','./vendor/supabase.js','./vendor/chart.umd.min.js'];
+const CACHE='hotel-soonre-staff-v25';
+const ASSETS=['./index.html','./hotelsoonre.html','./app.js','./account-security.js?v=24','./messagerie.js?v=24','./messagerie.css?v=24','./staff-alerts.js?v=24','./analyses.js?v=21','./analyses.css?v=21','./theme.css?v=22','./theme.js','./workspace.js?v=20','./experience.js?v=25','./animations.js?v=25','./animations.css?v=25','./assets/workspace-lobby.jpg','./reliability.js','./setup-accounts.js','./housekeeping.js','./stay-billing.js','./manifest.webmanifest','./icon.svg','./vendor/purify.min.js','./vendor/supabase.js','./vendor/chart.umd.min.js'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('hotel-soonre-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

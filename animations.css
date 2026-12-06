@@ -1,0 +1,14 @@
+/* Animations d'ambiance : apparence uniquement. Les effets lourds exigent html[data-motion="full"]. */
+@media screen{
+/* 4. La recherche Ctrl K s'ouvre en douceur. */
+@keyframes soonrePalette{from{opacity:0;transform:translateY(-10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes soonrePaletteBlur{from{opacity:0;transform:translateY(-10px) scale(.97);filter:blur(10px)}to{opacity:1;transform:none;filter:blur(0)}}
+html[data-motion="light"] .modal-overlay.active .modal.experience-command{animation:soonrePalette .2s ease-out}
+html[data-motion="full"] .modal-overlay.active .modal.experience-command{animation:soonrePaletteBlur .32s cubic-bezier(.2,.8,.2,1)}
+/* 2. Verre dépoli : dégradé translucide, reflet haut et couleurs plus vives derrière la carte. */
+html[data-motion="full"] .card,html[data-motion="full"] .kpi,html[data-motion="full"] .filters{
+ background:linear-gradient(155deg,#ffffff9e,#ffffff3d);
+ -webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);
+ box-shadow:inset 0 1px 0 #ffffffb8,0 4px 18px #80543805}
+}
+@media (prefers-reduced-motion:reduce){.modal.experience-command{animation:none!important}}
