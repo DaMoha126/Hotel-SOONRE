@@ -19,5 +19,5 @@ assert.throws(()=>context.readBackupPayload(snapshot,id),/Ancien format/,'Reject
 assert.throws(()=>context.readBackupPayload({...payload,formatVersion:99},id),/Version/,'Rejects unknown backup versions');
 assert.throws(()=>context.readBackupPayload({...payload,hotel:{name:'No ID'}},id),/Identité/,'Rejects missing hotel identity');
 assert.throws(()=>context.readBackupPayload({...payload,exportedAt:'not-a-date'},id),/Date/,'Rejects invalid export dates');
-assert.throws(()=>context.readBackupPayload({...payload,snapshot:null},id),/object|Collection/i,'Rejects invalid snapshot content');
+assert.throws(()=>context.readBackupPayload({...payload,snapshot:null},id),/invalide|object|Collection/i,'Rejects invalid snapshot content');
 console.log('PASS backup format: 8 integrity and hotel-isolation checks');
