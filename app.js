@@ -2182,6 +2182,9 @@ function readBackupPayload(payload,expectedHotelId){
  if(!payload.hotel||typeof payload.hotel.id!=='string'||!payload.hotel.id)throw new Error('Identité de l’hôtel absente de la sauvegarde.');
  if(!expectedHotelId||payload.hotel.id!==expectedHotelId)throw new Error('Cette sauvegarde appartient à un autre hôtel. Importation refusée.');
  if(typeof payload.exportedAt!=='string'||!Number.isFinite(Date.parse(payload.exportedAt)))throw new Error('Date de sauvegarde invalide.');
+ if(!payload.snapshot||typeof payload.snapshot!=='object'||Array.isArray(payload.snapshot))throw new Error('Contenu de sauvegarde invalide.');
+ const missing=IMPORT_KEYS.filter(key=>!Object.hasOwn(payload.snapshot,key));
+ if(missing.length)throw new Error('Sauvegarde incomplète : '+missing.join(', '));
  validateImport(payload.snapshot);
  return payload.snapshot;
 }
