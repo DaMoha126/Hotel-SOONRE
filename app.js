@@ -651,8 +651,21 @@ function openResaModal(id){
         <div class="form-group full">
           <label>Client *</label>
           <select class="form-control" id="rClient" required>
-            <option value="">-- Choisir --</option>${clientsOpt}
+            <option value="">-- Choisir un client enregistré --</option>${clientsOpt}
           </select>
+          <button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px" onclick="toggleResaNewClient()">＋ Ajouter un nouveau client</button>
+        </div>
+        <div class="form-group full" id="rNewClientFields" hidden>
+          <div class="card" style="padding:14px">
+            <strong>Nouveau client</strong>
+            <p class="muted" style="margin:4px 0 12px">Saisissez ses informations ici, sans quitter la réservation.</p>
+            <div class="form-grid">
+              <div class="form-group"><label>Nom *</label><input class="form-control" id="rNewClientNom" maxlength="120" autocomplete="family-name"></div>
+              <div class="form-group"><label>Prénom *</label><input class="form-control" id="rNewClientPrenom" maxlength="120" autocomplete="given-name"></div>
+              <div class="form-group"><label>Téléphone *</label><input class="form-control" id="rNewClientTel" maxlength="40" autocomplete="tel"></div>
+              <div class="form-group"><label>Email (facultatif)</label><input type="email" class="form-control" id="rNewClientEmail" maxlength="254" autocomplete="email"></div>
+            </div>
+          </div>
         </div>
         <div class="form-group full">
           <label>Chambre *</label>
@@ -697,6 +710,16 @@ function openResaModal(id){
     <button class="btn btn-primary" onclick="document.getElementById('resaForm').requestSubmit()">💾 Enregistrer</button>
   `);
 }
+function toggleResaNewClient(){
+  const fields=document.getElementById('rNewClientFields'),select=document.getElementById('rClient');
+  if(!fields||!select)return;
+  const enabled=fields.hidden;
+  fields.hidden=!enabled;
+  select.disabled=enabled;
+  select.required=!enabled;
+  ['rNewClientNom','rNewClientPrenom','rNewClientTel'].forEach(id=>{const input=document.getElementById(id);if(input)input.required=enabled;});
+  if(enabled)document.getElementById('rNewClientNom')?.focus();
+}
 function calcResaTotal(){
   const chSel = document.getElementById('rChambre');
   const prix = parseFloat(chSel.options[chSel.selectedIndex]?.dataset.prix||0);
@@ -707,8 +730,17 @@ function calcResaTotal(){
 }
 function saveResa(e,id){
   e.preventDefault();
-  const clientId = document.getElementById('rClient').value;
+  const creatingClient=!document.getElementById('rNewClientFields')?.hidden;
+  const newClientData=creatingClient?{
+    nom:document.getElementById('rNewClientNom').value.trim(),
+    prenom:document.getElementById('rNewClientPrenom').value.trim(),
+    tel:document.getElementById('rNewClientTel').value.trim(),
+    email:document.getElementById('rNewClientEmail').value.trim(),
+    type:'Particulier',ville:'',pays:'',piece:'',numPiece:'',note:''
+  }:null;
+  const clientId = creatingClient?null:document.getElementById('rClient').value;
   const chambreId = document.getElementById('rChambre').value;
+  if(creatingClient&&(!newClientData.nom||!newClientData.prenom||!newClientData.tel)){toast('Renseignez le nom, le prénom et le téléphone du nouveau client','error');return;}
   const arrivee = document.getElementById('rArrivee').value;
   const depart = document.getElementById('rDepart').value;
   const montant = parseFloat(document.getElementById('rMontant').value)||0;
@@ -717,7 +749,7 @@ function saveResa(e,id){
   const note = document.getElementById('rNote').value;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(arrivee)||!/^\d{4}-\d{2}-\d{2}$/.test(depart)||new Date(depart)<=new Date(arrivee)){toast('La date de départ doit être postérieure','error');return}
   const chTarif=db.chambres.find(c=>c.id===chambreId);
-  if(!chTarif || !db.clients.some(c=>c.id===clientId)){toast('Client ou chambre invalide','error');return;}
+  if(!chTarif || (!creatingClient&&!db.clients.some(c=>c.id===clientId))){toast('Client ou chambre invalide','error');return;}
   const nuits = Math.round((new Date(depart)-new Date(arrivee))/86400000);
   if(!Number.isFinite(montant)||!Number.isFinite(paye)||montant<0||paye<0||paye>montant){toast('Montants invalides','error');return;}
   if(['confirmee','checkin'].includes(statut) && db.reservations.some(r=>r.id!==id&&r.chambreId===chambreId&&['confirmee','checkin'].includes(r.statut)&&r.arrivee<depart&&r.depart>arrivee)){toast('Cette chambre est déjà réservée sur ces dates','error');return;}
@@ -728,15 +760,20 @@ function saveResa(e,id){
   if(statut==='checkin'&&db.reservations.some(r=>r.id!==id&&r.chambreId===chambreId&&r.statut==='checkin')){toast('Chambre déjà occupée','error');return;}
   if(paye!==(existing?.paye||0)){toast('Utilisez la facture pour enregistrer un paiement','warning');return;}
   if(existing&&db.factures.some(f=>f.refResa===id)&&(['clientId','chambreId','arrivee','depart','montant'].some(k=>existing[k]!==({clientId,chambreId,arrivee,depart,montant})[k])||statut==='annulee')){toast('Séjour facturé : dates, chambre et montant verrouillés','warning');return;}
+  let resolvedClientId=clientId;
+  if(creatingClient){
+    resolvedClientId=uid('cl');
+    db.clients.push({id:resolvedClientId,...newClientData});
+  }
   const oldRoom=id?db.reservations.find(r=>r.id===id)?.chambreId:null;
   if(id){
     const r = db.reservations.find(x=>x.id===id);
     if(!r){toast('Réservation introuvable','error');return;}
-    Object.assign(r,{clientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note});
+    Object.assign(r,{clientId:resolvedClientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note});
   } else {
     db.reservations.push({
       id:uid('rs'),ref:'RES-'+uid('ref').slice(4).toUpperCase(),
-      clientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note,
+      clientId:resolvedClientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note,
       dateCreation:new Date().toISOString()
     });
   }
