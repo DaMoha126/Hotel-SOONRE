@@ -11,6 +11,7 @@ assert(sql.includes("b.fingerprint<>md5(b.snapshot::text)"),'Restore validates t
 assert(sql.includes("private.save_business_backup(p_hotel,'pre_restore')"),'Creates a pre-restore backup');
 assert(sql.includes("exception when others then"),'Restore has an atomic rollback handler');
 assert(sql.includes('pre_restore_backup_id'),'Returns the safety backup reference');
+assert(sql.includes('update public.hotel_message_reads set last_id=0'),'Resets read cursors when restoring an older message history');
 assert(sql.includes("row_data->>'hotel_id'")||sql.includes("value->>'hotel_id'"),'Rejects rows belonging to another hotel');
 assert(sql.includes('revoke all on function public.restore_hotel_backup(uuid,uuid) from public,anon'),'Revokes public and anonymous restore access');
 assert(sql.includes('grant execute on function public.restore_hotel_backup(uuid,uuid) to authenticated'),'Grants restore only to authenticated users');
