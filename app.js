@@ -991,6 +991,7 @@ function renderClients(){
       <td>${escapeHtml(c.tel)}</td><td>${escapeHtml(c.email)}</td><td>${escapeHtml(c.ville||'-')}</td>
       <td>${escapeHtml(sejours)}</td><td>${escapeHtml(fmt(total))}</td>
       <td>
+        <button class="btn btn-sm btn-ghost" onclick="viewClient('${escapeInline(c.id)}')" aria-label="Voir la fiche" title="Voir la fiche">◉</button>
         <button class="btn btn-sm btn-ghost" onclick="editClient('${escapeInline(c.id)}')" aria-label="Modifier" title="Modifier">✎</button>
         <button class="btn btn-sm btn-danger" onclick="deleteClient('${escapeInline(c.id)}')" aria-label="Supprimer" title="Supprimer">×</button>
       </td>
@@ -1044,6 +1045,37 @@ function saveClient(e,id){
   if(id) Object.assign(db.clients.find(x=>x.id===id),data);
   else db.clients.push({id:uid('cl'),...data});
   saveDB();closeModal();renderClients();toast('Enregistré');
+}
+function viewClient(id){
+  const c=db.clients.find(x=>x.id===id);
+  if(!c){toast('Client introuvable','error');return;}
+  const stays=db.reservations.filter(r=>r.clientId===id).sort((a,b)=>(b.dateCreation||b.arrivee||'').localeCompare(a.dateCreation||a.arrivee||''));
+  window.currentClientDetailId=id;
+  const number=String(c.numPiece||'');
+  const masked=number.length>4?'••••••'+number.slice(-4):(number?'••••':'Non renseigné');
+  openModal('Fiche client',`
+    <div class="form-grid">
+      <div class="form-group full"><label>Identité</label><div style="font-size:17px;font-weight:700">${escapeHtml((c.prenom||'')+' '+(c.nom||''))}</div><div class="muted">${escapeHtml(c.type||'Particulier')}</div></div>
+      <div class="form-group"><label>Téléphone</label><div>${escapeHtml(c.tel||'—')}</div></div>
+      <div class="form-group"><label>Email</label><div>${escapeHtml(c.email||'—')}</div></div>
+      <div class="form-group"><label>Ville</label><div>${escapeHtml(c.ville||'—')}</div></div>
+      <div class="form-group"><label>Pays</label><div>${escapeHtml(c.pays||'—')}</div></div>
+      <div class="form-group full"><label>Pièce d'identité</label><div style="font-weight:600">${escapeHtml(c.piece||'Non renseignée')}</div><div style="display:flex;align-items:center;gap:8px;margin-top:5px"><span id="clientIdentityNumber">${escapeHtml(masked)}</span>${number?`<button type="button" class="btn btn-sm btn-ghost" id="toggleClientIdentity" onclick="toggleClientIdentityNumber()">Afficher</button>`:''}</div></div>
+      <div class="form-group full"><label>Séjours enregistrés</label><div>${stays.length}</div></div>
+      ${stays.length?`<div class="form-group full"><label>Historique des réservations</label><div style="display:grid;gap:8px">${stays.slice(0,5).map(r=>`<div class="card" style="padding:10px"><strong>${escapeHtml(r.ref||'Réservation')}</strong><div class="muted">${escapeHtml(fmtDate(r.arrivee))} → ${escapeHtml(fmtDate(r.depart))} · ${escapeHtml(r.statut||'')}</div></div>`).join('')}</div></div>`:''}
+      ${c.note?`<div class="form-group full"><label>Note</label><div>${escapeHtml(c.note)}</div></div>`:''}
+    </div>
+  `,`<button class="btn btn-ghost" onclick="closeModal()">Fermer</button><button class="btn btn-primary" onclick="editClient('${escapeInline(c.id)}')">✎ Modifier</button>`);
+}
+function toggleClientIdentityNumber(){
+  const c=db.clients.find(x=>x.id===window.currentClientDetailId);
+  const el=document.getElementById('clientIdentityNumber'),btn=document.getElementById('toggleClientIdentity');
+  if(!c||!el||!btn)return;
+  const visible=btn.dataset.visible==='true';
+  const value=String(c.numPiece||'');
+  el.textContent=visible?(value.length>4?'••••••'+value.slice(-4):(value?'••••':'Non renseigné')):value;
+  btn.textContent=visible?'Afficher':'Masquer';
+  btn.dataset.visible=String(!visible);
 }
 function editClient(id){openClientModal(id)}
 function deleteClient(id){
