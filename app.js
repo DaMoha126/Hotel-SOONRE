@@ -2169,29 +2169,71 @@ async function saveEditedUser(event,id){
  if(error){toast('Compte non modifié : '+error.message,'danger');return;}closeModal();await renderUsers();toast('Compte mis à jour');
 }
 
+const BACKUP_FORMAT='hotel-soonre-business-backup';
+const BACKUP_FORMAT_VERSION=2;
+function createBackupPayload(snapshot,hotelId,hotelName,exportedAt=new Date().toISOString()){
+ if(typeof hotelId!=='string'||!hotelId.trim())throw new Error('Hôtel actif introuvable');
+ return {format:BACKUP_FORMAT,formatVersion:BACKUP_FORMAT_VERSION,hotel:{id:hotelId,name:String(hotelName||'Hôtel Soonré')},exportedAt,snapshot:structuredClone(snapshot)};
+}
+function readBackupPayload(payload,expectedHotelId){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Fichier de sauvegarde invalide');
+ if(payload.format!==BACKUP_FORMAT)throw new Error('Ancien format ou fichier non reconnu. Créez une nouvelle sauvegarde depuis l’hôtel concerné.');
+ if(payload.formatVersion!==BACKUP_FORMAT_VERSION)throw new Error('Version de sauvegarde non prise en charge.');
+ if(!payload.hotel||typeof payload.hotel.id!=='string'||!payload.hotel.id)throw new Error('Identité de l’hôtel absente de la sauvegarde.');
+ if(!expectedHotelId||payload.hotel.id!==expectedHotelId)throw new Error('Cette sauvegarde appartient à un autre hôtel. Importation refusée.');
+ if(typeof payload.exportedAt!=='string'||!Number.isFinite(Date.parse(payload.exportedAt)))throw new Error('Date de sauvegarde invalide.');
+ validateImport(payload.snapshot);
+ return payload.snapshot;
+}
+function downloadBackupPayload(payload,filename){
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function exportSnapshot(){return Object.fromEntries(IMPORT_KEYS.filter(key=>Object.hasOwn(db,key)).map(key=>[key,structuredClone(db[key])]));}
 async function exportData(){
  if(!requireManager())return;
- await queueCloudSync();const data=exportSnapshot();
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='soonre-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
- toast(window.hotelSyncPending?'Copie locale exportée : certaines modifications attendent la sauvegarde serveur':'Données métier exportées ; les comptes et mots de passe sont gérés séparément',window.hotelSyncPending?'warning':'success');
+ await queueCloudSync();
+ const payload=createBackupPayload(exportSnapshot(),db.hotelId,db.config?.nom);
+ downloadBackupPayload(payload,'soonre-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json');
+ toast(window.hotelSyncPending?'Copie locale exportée : certaines modifications attendent encore la sauvegarde serveur':'Sauvegarde exportée pour '+(db.config?.nom||'cet hôtel')+'. Les comptes et mots de passe sont gérés séparément',window.hotelSyncPending?'warning':'success');
+}
+function preImportBackupKey(){return 'soonre-preimport:'+db.hotelId+':'+db.currentUser.id;}
+function exportPreImportBackup(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(preImportBackupKey()));
+  if(saved?.hotelId!==db.hotelId||saved?.userId!==db.currentUser.id||!saved.snapshot)throw new Error('Copie préalable introuvable');
+  const payload=createBackupPayload(saved.snapshot,saved.hotelId,saved.hotelName,saved.createdAt);
+  downloadBackupPayload(payload,'soonre-avant-import-'+String(saved.createdAt).slice(0,10)+'.json');
+  toast('Copie de sécurité préalable exportée','success');
+ }catch(error){toast('Export de la copie préalable impossible : '+error.message,'danger');}
 }
 function importData(e){
-  const file = e.target.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async ev=>{
-    try{
-      const data = JSON.parse(ev.target.result);
-      if(!confirm('Cette action remplacera toutes les données actuelles. Continuer ?')) return;
-      if(!requireManager())return;
-      validateImport(data);
-      for(const key of IMPORT_KEYS)if(Object.hasOwn(data,key))db[key]=data[key];
-      saveDB();await queueCloudSync();
-      if(!window.hotelSyncPending){renderAll();toast('Données importées et sauvegardées');}
-    }catch(err){toast('Fichier invalide : '+err.message,'error')}
-  };
-  reader.readAsText(file);
+ const file=e.target.files?.[0];if(!file)return;
+ const input=e.target;
+ if(!requireManager()){input.value='';return;}
+ const reader=new FileReader();
+ reader.onload=async ev=>{
+  try{
+   if(!db.hotelId||!db.currentUser?.id)throw new Error('Aucun hôtel connecté.');
+   if(window.hotelSyncPending||recoveryBlocked)throw new Error('Une synchronisation est déjà en attente. Résolvez-la avant tout import.');
+   const payload=JSON.parse(ev.target.result);
+   const snapshot=readBackupPayload(payload,db.hotelId);
+   const counts=IMPORT_KEYS.filter(k=>Object.hasOwn(snapshot,k)).map(k=>k+': '+(Array.isArray(snapshot[k])?snapshot[k].length:'configuration')).join(', ');
+   if(!confirm('Importer la sauvegarde de « '+(payload.hotel.name||'cet hôtel')+' » du '+new Date(payload.exportedAt).toLocaleString('fr-FR')+' ?\n\nLes données métier actuelles seront remplacées. Une copie de sécurité sera créée avant toute modification.\n\n'+counts))return;
+   const safety={formatVersion:1,hotelId:db.hotelId,userId:db.currentUser.id,hotelName:db.config?.nom||'Hôtel Soonré',createdAt:new Date().toISOString(),snapshot:exportSnapshot(),baseline:[...cloudBaseline],versions:[...baselineVersions]};
+   // Refuse the import if the browser cannot retain a rollback copy.
+   localStorage.setItem(preImportBackupKey(),JSON.stringify(safety));
+   const safetyPayload=createBackupPayload(safety.snapshot,safety.hotelId,safety.hotelName,safety.createdAt);
+   downloadBackupPayload(safetyPayload,'soonre-avant-import-'+safety.createdAt.slice(0,10)+'.json');
+   for(const key of IMPORT_KEYS)if(Object.hasOwn(snapshot,key))db[key]=structuredClone(snapshot[key]);
+   saveDB();await queueCloudSync();
+   if(!window.hotelSyncPending){renderAll();toast('Import terminé et synchronisation confirmée. La copie préalable est conservée.','success');}
+   else toast('Import appliqué localement, mais la synchronisation serveur est en attente. Utilisez la copie préalable si nécessaire.','warning');
+  }catch(err){toast('Import refusé : '+err.message,'error');}
+  finally{input.value='';}
+ };
+ reader.onerror=()=>{toast('Lecture du fichier impossible.','error');input.value='';};
+ reader.readAsText(file);
 }
 function resetData(){
   if(!confirm('⚠ ATTENTION : Le cache de ce navigateur sera effacé. Les données serveur seront conservées. Continuer ?')) return;
@@ -6691,6 +6733,7 @@ function showRecoveryAction(){
  const banner=document.createElement('div');banner.id='pendingRecovery';banner.className='card';
  const label=document.createElement('p');label.textContent='Modifications non sauvegardées : réessayez, exportez une copie ou rechargez les données serveur.';banner.append(label);
  const action=(label,handler)=>{const b=document.createElement('button');b.className='btn btn-ghost';b.textContent=label;b.onclick=handler;banner.append(b);};
+ if(localStorage.getItem(preImportBackupKey()))action('Exporter la copie avant import',()=>exportPreImportBackup());
  action('Réessayer la sauvegarde',()=>retryRecovery());
  action('Exporter la copie',()=>{
   try{const saved=JSON.parse(localStorage.getItem(recoveryKey()));const source=saved?.formatVersion===2?saved.snapshot:saved;
@@ -6738,6 +6781,7 @@ function queueCloudSync(){
 }
 function validateImport(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Objet JSON attendu');
+ if(!IMPORT_KEYS.some(key=>Object.hasOwn(data,key)))throw new Error('Aucune donnée métier reconnue dans le fichier');
  for(const key of Object.keys(data))if(['__proto__','constructor','prototype','currentUser','hotelId','users'].includes(key))throw new Error('Champ interdit : '+key);
  const inspect=value=>{if(!value||typeof value!=='object')return;for(const key of Object.keys(value)){if(['__proto__','constructor','prototype'].includes(key))throw new Error('Champ interdit : '+key);inspect(value[key]);}};inspect(data);
  for(const key of IMPORT_KEYS){if(!Object.hasOwn(data,key))continue;if(key==='config'){if(!data[key]||typeof data[key]!=='object'||Array.isArray(data[key]))throw new Error('Configuration invalide');continue;}
