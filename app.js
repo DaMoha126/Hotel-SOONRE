@@ -2238,6 +2238,64 @@ function importData(e){
  reader.onerror=()=>{toast('Lecture du fichier impossible.','error');input.value='';};
  reader.readAsText(file);
 }
+async function loadServerBackups(){
+ if(!requireManager())return;
+ const host=document.getElementById('serverBackupList');if(!host)return;
+ host.textContent='Chargement des sauvegardes…';
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('list_hotel_backups',{p_hotel:hotelId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  renderServerBackups(Array.isArray(data)?data:[]);
+ }catch(error){
+  if(host.isConnected)host.textContent='Catalogue indisponible : la migration de restauration serveur doit d’abord être installée. Aucune donnée n’a été modifiée.';
+  console.warn('Lecture des sauvegardes serveur indisponible',error);
+ }
+}
+function renderServerBackups(rows){
+ const host=document.getElementById('serverBackupList');if(!host)return;
+ if(!rows.length){host.textContent='Aucune sauvegarde serveur disponible.';return;}
+ host.innerHTML=`<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Date</th><th>Type</th><th>Taille</th><th>Intégrité</th><th>Restauration</th><th></th></tr></thead><tbody>${rows.map(row=>{
+  const date=new Date(row.created_at),valid=row.fingerprint_valid===true;
+  const kind=({daily:'Automatique',manual:'Manuelle',pre_restore:'Avant restauration'})[row.kind]||row.kind;
+  const size=Number(row.size_bytes)||0;
+  return `<tr><td>${escapeHtml(date.toLocaleString('fr-FR'))}</td><td>${escapeHtml(kind)}</td><td>${escapeHtml(size<1048576?(size/1024).toFixed(1)+' Ko':(size/1048576).toFixed(2)+' Mo')}</td><td>${valid?'<span class="badge badge-success">Valide</span>':'<span class="badge badge-danger">Invalide</span>'}</td><td>${row.restore_tested_at?'Déjà restaurée':'Non testée'}</td><td><button class="btn btn-sm btn-ghost" ${valid?'':'disabled'} onclick="previewServerBackup('${escapeInline(row.backup_id)}')">Prévisualiser</button></td></tr>`;
+ }).join('')}</tbody></table></div>`;
+}
+async function previewServerBackup(backupId){
+ if(!requireManager())return;
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('preview_hotel_backup',{p_hotel:hotelId,p_backup_id:backupId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  if(!data?.fingerprint_valid)throw new Error('L’intégrité de cette sauvegarde n’est pas valide.');
+  const labels={clients:'Clients',chambres:'Chambres',reservations:'Réservations',factures:'Factures',commandes:'Commandes',stock:'Articles en stock',mouvements_stock:'Mouvements de stock',depenses:'Dépenses',caisse:'Mouvements de caisse',sessions_caisse:'Sessions de caisse',menu:'Articles du menu',app_collections:'Modules et paramètres',facture_sources:'Sources de factures',hotel_messages:'Messages',financial_operations:'Opérations financières'};
+  const counts=data.counts||{};
+  const summary=Object.entries(labels).map(([key,label])=>`<div class="form-group"><label>${escapeHtml(label)}</label><strong>${escapeHtml(counts[key]??0)}</strong></div>`).join('');
+  openModal('Aperçu de la sauvegarde',`<p>Cette sauvegarde date du <strong>${escapeHtml(new Date(data.created_at).toLocaleString('fr-FR'))}</strong>.</p><p class="muted">Hôtel : ${escapeHtml(db.config?.nom||'Hôtel Soonré')} · Empreinte vérifiée · ${escapeHtml(((Number(data.size_bytes)||0)/1048576).toFixed(2))} Mo</p><div class="form-grid">${summary}</div><p class="muted" style="margin-top:12px">La restauration remplacera les données métier actuelles. Une sauvegarde de sécurité sera créée automatiquement juste avant.</p>`,
+   `<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-danger" onclick="restoreServerBackup('${escapeInline(backupId)}')">Restaurer cette sauvegarde</button>`);
+ }catch(error){toast('Prévisualisation impossible : '+error.message,'danger');}
+}
+async function restoreServerBackup(backupId){
+ if(!requireManager())return;
+ if(window.hotelSyncPending||recoveryBlocked||localStorage.getItem(recoveryKey())){toast('Résolvez d’abord les modifications en attente avant une restauration.','danger');return;}
+ if(!confirm('CONFIRMATION 1/2 : toutes les données métier de cet hôtel seront remplacées par celles de la sauvegarde sélectionnée. Continuer ?'))return;
+ if(!confirm('CONFIRMATION 2/2 : une sauvegarde « avant restauration » sera créée. Confirmez-vous définitivement cette restauration ?'))return;
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('restore_hotel_backup',{p_hotel:hotelId,p_backup_id:backupId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  if(data?.success!==true)throw new Error((data?.error||data?.message||'La restauration a été annulée.')+(data?.pre_restore_backup_id?' Sauvegarde de sécurité : '+data.pre_restore_backup_id:''));
+  closeModal();
+  await loadCloudState({preserveLocalModules:false});
+  renderAll();
+  toast('Restauration terminée. Les données ont été rechargées depuis le serveur.','success');
+  await loadServerBackups();
+ }catch(error){toast('Restauration non effectuée : '+error.message,'danger');}
+}
 function resetData(){
   if(!confirm('⚠ ATTENTION : Le cache de ce navigateur sera effacé. Les données serveur seront conservées. Continuer ?')) return;
   if(!confirm('Êtes-vous vraiment sûr ? Cette action est irréversible.')) return;
