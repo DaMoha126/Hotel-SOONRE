@@ -93,13 +93,13 @@ begin
   if b.format_version<>1 then raise exception 'Version de sauvegarde serveur non prise en charge' using errcode='22000';end if;
   if b.fingerprint<>md5(b.snapshot::text) then raise exception 'Empreinte de sauvegarde invalide' using errcode='22000';end if;
 
-  foreach t in array v_tables||array['financial_operations'] loop
+  foreach t in array (v_tables||array['financial_operations']) loop
     if jsonb_typeof(b.snapshot->t) is distinct from 'array' then
       raise exception 'Snapshot incomplet ou invalide : %',t using errcode='22000';
     end if;
     if exists(
-      select 1 from jsonb_array_elements(b.snapshot->t) as row_data
-      where row_data->>'hotel_id' is distinct from p_hotel::text
+      select 1 from jsonb_array_elements(b.snapshot->t) as row_data(value)
+      where value->>'hotel_id' is distinct from p_hotel::text
     ) then
       raise exception 'La sauvegarde contient des données appartenant à un autre hôtel (%).',t using errcode='22000';
     end if;
