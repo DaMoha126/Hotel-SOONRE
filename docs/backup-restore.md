@@ -2,7 +2,7 @@
 
 ## Format des exports JSON
 
-Les exports utilisent le format `hotel-soonre-business-backup`, version 2. Chaque fichier contient l'identifiant et le nom de l'hôtel, la date d'export et le snapshot métier. Les utilisateurs, profils et mots de passe ne sont pas exportés.
+Les exports utilisent le format `hotel-soonre-business-backup`, version 2. Chaque fichier contient l'identifiant et le nom de l'hôtel, la date d'export et le snapshot métier. Les utilisateurs, profils et mots de passe ne sont pas exportés. Les sauvegardes contiennent toutefois des données personnelles, notamment les numéros de CNIB et de passeport : elles doivent être conservées dans un emplacement sécurisé.
 
 L'import vérifie le format, la version, la date, la structure complète du snapshot et l'identifiant de l'hôtel actif. Les anciens fichiers sans identité d'hôtel sont refusés : leur provenance ne peut pas être vérifiée et les accepter permettrait de mélanger les données de deux établissements.
 
@@ -16,7 +16,7 @@ La migration `supabase/migrations/20261210001500_secure_hotel_backup_restore.sql
 - `preview_hotel_backup(p_hotel, p_backup_id)` : vérifie l'empreinte et retourne les volumes par collection.
 - `restore_hotel_backup(p_hotel, p_backup_id)` : crée une sauvegarde `pre_restore`, vérifie l'intégrité et l'appartenance de chaque ligne à l'hôtel, puis restaure les tables dans l'ordre des dépendances.
 
-La restauration est exécutée dans une transaction. En cas d'erreur pendant le remplacement, le sous-bloc est annulé et la sauvegarde préalable reste disponible. L'accès est contrôlé par `private.check_backup_access`; les fonctions sont réservées aux utilisateurs authentifiés autorisés de l'hôtel.
+La restauration est exécutée dans une transaction. En cas d'erreur pendant le remplacement, le sous-bloc est annulé et la sauvegarde préalable reste disponible. Les curseurs de lecture des messages sont remis à zéro, car l'historique restauré peut être plus ancien que celui consulté avant la restauration. L'accès est contrôlé par `private.check_backup_access`; les fonctions sont réservées aux utilisateurs authentifiés autorisés de l'hôtel.
 
 ## État du déploiement
 
