@@ -4,7 +4,7 @@ const start=source.indexOf("const BACKUP_FORMAT='hotel-soonre-business-backup';"
 const end=source.indexOf('function downloadBackupPayload',start);
 assert(start>=0&&end>start,'Backup envelope helpers exist');
 const context={IMPORT_KEYS:['clients','reservations','config'],CORE:[['clients'],['reservations']],structuredClone:global.structuredClone,Date,Error,Number,String,Array,Object};
-context.validateImport=data=>{assert(data&&typeof data==='object'&&!Array.isArray(data),'Snapshot must be an object');for(const key of Object.keys(data))assert(context.IMPORT_KEYS.includes(key),'Only business collections are accepted');};
+context.validateImport=data=>{assert(data&&typeof data==='object'&&!Array.isArray(data),'Snapshot must be an object');for(const key of Object.keys(data)){assert(context.IMPORT_KEYS.includes(key),'Only business collections are accepted');if(key==='config')assert(data[key]&&typeof data[key]==='object'&&!Array.isArray(data[key]),'Configuration must be an object');else assert(Array.isArray(data[key]),'Collection must be an array');}};
 vm.createContext(context);
 vm.runInContext(source.slice(start,end),context);
 const id='11111111-1111-4111-8111-111111111111';
@@ -19,5 +19,5 @@ assert.throws(()=>context.readBackupPayload(snapshot,id),/Ancien format/,'Reject
 assert.throws(()=>context.readBackupPayload({...payload,formatVersion:99},id),/Version/,'Rejects unknown backup versions');
 assert.throws(()=>context.readBackupPayload({...payload,hotel:{name:'No ID'}},id),/Identité/,'Rejects missing hotel identity');
 assert.throws(()=>context.readBackupPayload({...payload,exportedAt:'not-a-date'},id),/Date/,'Rejects invalid export dates');
-assert.throws(()=>context.readBackupPayload({...payload,snapshot:{clients:'not-an-array'}},id),/object|Collection/i,'Rejects invalid snapshot content');
+assert.throws(()=>context.readBackupPayload({...payload,snapshot:null},id),/object|Collection/i,'Rejects invalid snapshot content');
 console.log('PASS backup format: 8 integrity and hotel-isolation checks');
