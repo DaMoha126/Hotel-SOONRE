@@ -33,8 +33,9 @@ language plpgsql
 security definer
 set search_path = ''
 as $function$
-declare b private.hotel_backups%rowtype;
-declare counts jsonb;
+declare
+  b private.hotel_backups%rowtype;
+  counts jsonb;
 begin
   perform private.check_backup_access(p_hotel);
   select * into b from private.hotel_backups
