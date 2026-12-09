@@ -7,6 +7,8 @@ const result=await dom.window.eval('('+'async()=>{\n let checks=[];function chec
  openResaModal();document.getElementById('rNewClientFields').hidden=false;document.getElementById('rClient').disabled=true;
  document.getElementById('rNewClientNom').value='Traoré';document.getElementById('rNewClientPrenom').value='Aïcha';document.getElementById('rNewClientTel').value='70000000';document.getElementById('rNewClientPiece').value='CNIB';document.getElementById('rNewClientNumPiece').value='B1234567';document.getElementById('rChambre').value='new-client-room';document.getElementById('rArrivee').value='2099-02-01';document.getElementById('rDepart').value='2099-02-03';calcResaTotal();
  saveResa(submit(),'');check(db.clients.length===1&&db.clients[0].nom==='Traoré'&&db.clients[0].prenom==='Aïcha'&&db.clients[0].piece==='CNIB'&&db.clients[0].numPiece==='B1234567'&&db.reservations[0].clientId===db.clients[0].id,'Creates a new guest directly from the reservation form');
+  viewClient(db.clients[0].id);check(document.getElementById('clientIdentityNumber').textContent==='••••••4567','Masks identity number in client detail by default');
+  toggleClientIdentityNumber();check(document.getElementById('clientIdentityNumber').textContent==='B1234567','Allows user to reveal identity number');
  return checks;\n}'+')()');console.log(result.map(x=>'PASS '+x).join('\n'));assert.deepEqual(errors,[],'Runtime errors');console.log('PASS no unhandled DOM errors');
 const workflowChecks=await dom.window.eval(`(async()=>{
  const passed=[];const check=(ok,name)=>{if(!ok)throw Error(name);passed.push(name);};
