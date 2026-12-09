@@ -664,6 +664,8 @@ function openResaModal(id){
               <div class="form-group"><label>Prénom *</label><input class="form-control" id="rNewClientPrenom" maxlength="120" autocomplete="given-name"></div>
               <div class="form-group"><label>Téléphone *</label><input class="form-control" id="rNewClientTel" maxlength="40" autocomplete="tel"></div>
               <div class="form-group"><label>Email (facultatif)</label><input type="email" class="form-control" id="rNewClientEmail" maxlength="254" autocomplete="email"></div>
+              <div class="form-group"><label>Pièce d'identité *</label><select class="form-control" id="rNewClientPiece"><option value="">-- Choisir --</option><option value="CNIB">CNIB</option><option value="Passeport">Passeport</option></select></div>
+              <div class="form-group"><label>Numéro de pièce *</label><input class="form-control" id="rNewClientNumPiece" maxlength="80" autocomplete="off"></div>
             </div>
           </div>
         </div>
@@ -736,11 +738,13 @@ function saveResa(e,id){
     prenom:document.getElementById('rNewClientPrenom').value.trim(),
     tel:document.getElementById('rNewClientTel').value.trim(),
     email:document.getElementById('rNewClientEmail').value.trim(),
-    type:'Particulier',ville:'',pays:'',piece:'',numPiece:'',note:''
+    piece:document.getElementById('rNewClientPiece').value,
+    numPiece:document.getElementById('rNewClientNumPiece').value.trim(),
+    type:'Particulier',ville:'',pays:'',note:''
   }:null;
   const clientId = creatingClient?null:document.getElementById('rClient').value;
   const chambreId = document.getElementById('rChambre').value;
-  if(creatingClient&&(!newClientData.nom||!newClientData.prenom||!newClientData.tel)){toast('Renseignez le nom, le prénom et le téléphone du nouveau client','error');return;}
+  if(creatingClient&&(!newClientData.nom||!newClientData.prenom||!newClientData.tel||!newClientData.piece||!newClientData.numPiece)){toast('Renseignez le nom, le prénom, le téléphone et la pièce d’identité du nouveau client','error');return;}
   const arrivee = document.getElementById('rArrivee').value;
   const depart = document.getElementById('rDepart').value;
   const montant = parseFloat(document.getElementById('rMontant').value)||0;
@@ -1010,11 +1014,12 @@ function openClientModal(id){
         <div class="form-group"><label>Ville</label><input class="form-control" id="clVille" value="${escapeHtml(c?c.ville||'':'Ouagadougou')}"></div>
         <div class="form-group"><label>Pays</label><input class="form-control" id="clPays" value="${escapeHtml(c?c.pays||'':'Burkina Faso')}"></div>
         <div class="form-group"><label>Type pièce</label>
-          <select class="form-control" id="clPiece">
-            ${['CNIB','Passeport','Permis'].map(p=>`<option ${escapeHtml(c&&c.piece===p?'selected':'')}>${escapeHtml(p)}</option>`).join('')}
+          <select class="form-control" id="clPiece" required>
+            <option value="">-- Choisir --</option>
+            ${['CNIB','Passeport',...(c&&c.piece==='Permis'?['Permis']:[])].map(p=>`<option value="${escapeHtml(p)}" ${escapeHtml(c&&c.piece===p?'selected':'')}>${escapeHtml(p)}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group full"><label>N° Pièce</label><input class="form-control" id="clNumPiece" value="${escapeHtml(c?c.numPiece||'':'')}"></div>
+        <div class="form-group full"><label>Numéro de pièce *</label><input class="form-control" id="clNumPiece" maxlength="80" required autocomplete="off" value="${escapeHtml(c?c.numPiece||'':'')}"></div>
         <div class="form-group full"><label>Note</label><textarea class="form-control" id="clNote">${escapeHtml(c?c.note||'':'')}</textarea></div>
       </div>
     </form>
@@ -1032,9 +1037,10 @@ function saveClient(e,id){
     ville:document.getElementById('clVille').value,
     pays:document.getElementById('clPays').value,
     piece:document.getElementById('clPiece').value,
-    numPiece:document.getElementById('clNumPiece').value,
+    numPiece:document.getElementById('clNumPiece').value.trim(),
     note:document.getElementById('clNote').value
   };
+  if(!data.piece||!data.numPiece.trim()){toast('Sélectionnez une CNIB ou un passeport et saisissez son numéro','error');return;}
   if(id) Object.assign(db.clients.find(x=>x.id===id),data);
   else db.clients.push({id:uid('cl'),...data});
   saveDB();closeModal();renderClients();toast('Enregistré');
