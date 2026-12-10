@@ -15,8 +15,8 @@ begin
 
  update public.clients set nom='Client modifié après sauvegarde' where id='client-a';
  update public.chambres set statut='libre',etat_menage='propre' where id='room-a';
- insert into public.hotel_messages(hotel_id,texte)
- values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','message ajouté après sauvegarde');
+ insert into public.hotel_messages(client_id,hotel_id,auteur_nom,auteur_role,texte)
+ values ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Test','Gérant','message ajouté après sauvegarde');
 
  result:=public.restore_hotel_backup('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b);
  if result->>'success'<>'true' then raise exception 'restore failed: %',result; end if;
