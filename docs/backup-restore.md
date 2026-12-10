@@ -54,3 +54,27 @@ Les scénarios exercés sont :
 Cette migration est **uniquement préparée dans la branche de test**. Elle n'a pas été appliquée au projet Supabase de production. Tant qu'elle n'est pas installée, le catalogue des sauvegardes serveur affiche un message d'indisponibilité et aucune restauration serveur ne peut être lancée depuis l'interface.
 
 Les tests GitHub Actions vérifient le format JSON, les garde-fous de l'interface et les invariants statiques. Le 10 décembre 2026, le workflow PostgreSQL isolé a également appliqué la migration et exécuté avec succès les scénarios d'intégration synthétiques (run PR #22 : https://github.com/DaMoha126/Hotel-SOONRE/actions/runs/48487399528). Cette réussite valide les chemins testés dans le fixture, mais ne remplace pas une validation contre le schéma complet de Supabase ni des tests authentifiés/RLS sur une base de préproduction. Ne pas appliquer en production avant ces validations complémentaires et l'accord explicite du propriétaire du projet.
+
+
+## Fidélité du fixture PostgreSQL — comparaison au schéma Supabase (10 décembre 2026)
+
+Le fixture a été enrichi à partir des métadonnées PostgreSQL lues en lecture seule sur le projet Supabase. Il reproduit maintenant, pour les 16 tables métier utilisées par la restauration :
+
+- l'ordre réel des colonnes, leurs types PostgreSQL, les colonnes obligatoires et les valeurs par défaut ;
+- les colonnes personnelles du client (piece, num_piece) sans utiliser de vraies valeurs ;
+- la structure complète de hotel_messages, notamment son identité GENERATED ALWAYS, ses colonnes auteur/client et sa contrainte unique par hôtel/client ;
+- les clés primaires, les clés étrangères inter-tables, les contraintes CHECK métier et la contrainte d'exclusion GiST des réservations ;
+- les tables de référence minimales hotels, profiles et auth.users, ainsi que les extensions PostgreSQL requises par les contraintes reproduites.
+
+Les données du fixture sont entièrement fictives. Aucun enregistrement de client, réservation, message ou document financier de production n'a été copié.
+
+### Limites qui restent
+
+Ce fixture n'est toujours pas un clone complet de Supabase :
+
+- les politiques RLS et le contexte réel auth.uid() ne sont pas reproduits ; la fonction private.check_backup_access est remplacée par un contrôle synthétique d'hôtel autorisé ;
+- les fonctions et déclencheurs de production ne sont pas tous copiés. Les déclencheurs de version de chambre, de départ et de garde ménage/check-in sont des substituts ciblés pour les scénarios de restauration ;
+- les déclencheurs d'audit, de protection financière, d'autorisation de caisse et de liaison inter-hôtels restent non simulés ;
+- les permissions réelles des rôles Supabase, les Edge Functions et le flux authentifié ne sont pas testés.
+
+Le succès du workflow vérifiera donc une migration exécutée sur des tables beaucoup plus proches du schéma réel, avec les contraintes relationnelles et les scénarios sensibles de restauration. Il ne constituera toujours pas une preuve de compatibilité complète avec la production. Aucune migration ni écriture n'a été exécutée sur Supabase.
