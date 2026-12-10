@@ -33,6 +33,22 @@ Le schéma réel du projet Supabase a été comparé à la migration sans exécu
 
 Ces contrôles sont des inspections de schéma et de données en lecture seule, pas une exécution de la migration ni un test de restauration. Aucun test SQL runtime n'a été effectué.
 
+## Test PostgreSQL isolé dans GitHub Actions
+
+Le workflow démarre maintenant un PostgreSQL 17 éphémère, sans connexion à Supabase et sans secret de production. Il construit un schéma synthétique dans `tests/sql-fixtures/backup-restore-schema.sql`, applique la migration de restauration de la branche, puis exécute `tests/sql-fixtures/backup-restore.integration.sql`.
+
+Les scénarios exercés sont :
+
+- liste et aperçu d'une sauvegarde ;
+- restauration de données fictives ;
+- restauration d'un séjour historique `checkin` avec chambre sale, en vérifiant le statut, l'état ménage et la valeur `version` ;
+- conservation des messages d'un autre hôtel ;
+- remise à zéro du curseur de lecture des messages ;
+- avancement de la séquence identity des messages ;
+- échec forcé pendant l'insertion, vérification du rollback et conservation de la sauvegarde `pre_restore`.
+
+**Limite importante :** ce fixture reproduit uniquement les tables, types et déclencheurs nécessaires à ces scénarios. Il n'est pas un clone du schéma complet de Supabase, ni des politiques RLS, de toutes les contraintes, fonctions ou déclencheurs de production. Un succès GitHub valide le comportement SQL dans ce modèle synthétique, pas la compatibilité complète avec la base réelle. Aucun accès réseau à Supabase n'est configuré dans ce workflow.
+
 ## État du déploiement
 
 Cette migration est **uniquement préparée dans la branche de test**. Elle n'a pas été appliquée au projet Supabase de production. Tant qu'elle n'est pas installée, le catalogue des sauvegardes serveur affiche un message d'indisponibilité et aucune restauration serveur ne peut être lancée depuis l'interface.
