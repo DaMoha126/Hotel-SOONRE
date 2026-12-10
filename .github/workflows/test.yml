@@ -11,6 +11,26 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hotelsoonre_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hotelsoonre_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: hotelsoonre_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,3 +39,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Build synthetic isolated schema
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql-fixtures/backup-restore-schema.sql
+      - name: Apply staged restore migration to synthetic schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210001500_secure_hotel_backup_restore.sql
+      - name: Exercise restore, check-in guards and atomic rollback
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql-fixtures/backup-restore.integration.sql
