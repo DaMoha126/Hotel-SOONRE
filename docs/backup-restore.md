@@ -18,8 +18,21 @@ La migration `supabase/migrations/20261210001500_secure_hotel_backup_restore.sql
 
 La restauration est exécutée dans une transaction. En cas d'erreur pendant le remplacement, le sous-bloc est annulé et la sauvegarde préalable reste disponible. Les curseurs de lecture des messages sont remis à zéro, car l'historique restauré peut être plus ancien que celui consulté avant la restauration. L'accès est contrôlé par `private.check_backup_access`; les fonctions sont réservées aux utilisateurs authentifiés autorisés de l'hôtel.
 
+## Vérifications SQL en lecture seule — 10 décembre 2026
+
+Le schéma réel du projet Supabase a été comparé à la migration sans exécuter de DDL ni modifier de données :
+
+- Les tables et colonnes ciblées existent, y compris `private.hotel_financial_operations`.
+- Les clés étrangères entre les collections restaurées ont été recensées ; l'ordre de suppression/insertion correspond aux relations observées.
+- Les 35 sauvegardes existantes ont une empreinte valide et un snapshot non nul.
+- Les snapshots inspectés ne présentent pas de références orphelines entre réservations, chambres, clients et factures ; les références de profils d'auteurs de messages et d'utilisateurs clients existent.
+- Les 7 sauvegardes de l'Hôtel Soonré ne contiennent aucune réservation en statut `checkin`.
+- **Limite détectée :** les sauvegardes des hôtels de test Baobab, Karité et Savane contiennent chacune une réservation en statut `checkin`. Le déclencheur `guard_booking_housekeeping` refuse la suppression d'une réservation encore en check-in et applique aussi des contrôles lors de sa réinsertion. La migration actuelle ne neutralise pas ce garde-fou métier. Une restauration de ces sauvegardes peut donc échouer et être annulée intégralement. Ce cas doit être traité avant de considérer la restauration comme générique pour tous les hôtels.
+
+Ces contrôles sont des inspections de schéma et de données en lecture seule, pas une exécution de la migration ni un test de restauration. Aucun test SQL runtime n'a été effectué.
+
 ## État du déploiement
 
 Cette migration est **uniquement préparée dans la branche de test**. Elle n'a pas été appliquée au projet Supabase de production. Tant qu'elle n'est pas installée, le catalogue des sauvegardes serveur affiche un message d'indisponibilité et aucune restauration serveur ne peut être lancée depuis l'interface.
 
-Les tests GitHub Actions vérifient le format JSON, les garde-fous de l'interface et des invariants statiques de la migration. Ils ne remplacent pas une exécution de cette migration et un test de restauration sur une base isolée. Ne pas appliquer en production avant une validation SQL dédiée et l'accord explicite du propriétaire du projet.
+Les tests GitHub Actions vérifient le format JSON, les garde-fous de l'interface et des invariants statiques de la migration. Ils ne remplacent pas une exécution de cette migration et un test de restauration sur une base isolée. Ne pas appliquer en production avant d'avoir traité le blocage des réservations en check-in, effectué une validation SQL runtime et obtenu l'accord explicite du propriétaire du projet.
