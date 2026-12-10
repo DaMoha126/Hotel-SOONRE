@@ -134,7 +134,26 @@ begin
     delete from private.hotel_financial_operations where hotel_id=p_hotel;
 
     -- Restore referenced records before dependants.
-    insert into public.clients select * from jsonb_populate_recordset(null::public.clients,b.snapshot->'clients');
+    -- Auth users are not part of business snapshots. If an account was deleted
+    -- after this backup, preserve the client record but clear its stale auth link.
+    insert into public.clients
+      select * from jsonb_populate_recordset(
+        null::public.clients,
+        coalesce((
+          select jsonb_agg(
+            case
+              when row_data.value->>'auth_user_id' is not null
+               and not exists (
+                 select 1 from auth.users u
+                  where u.id::text=row_data.value->>'auth_user_id'
+               )
+              then jsonb_set(row_data.value,'{auth_user_id}','null'::jsonb,true)
+              else row_data.value
+            end
+          )
+          from jsonb_array_elements(b.snapshot->'clients') row_data(value)
+        ),'[]'::jsonb)
+      );
     -- The two guarded housekeeping updates below each increment version.
     -- Offset only check-in rooms by two on insert so their final version matches
     -- the saved version after both updates.
@@ -198,8 +217,26 @@ begin
     insert into public.caisse select * from jsonb_populate_recordset(null::public.caisse,b.snapshot->'caisse');
     insert into public.app_collections select * from jsonb_populate_recordset(null::public.app_collections,b.snapshot->'app_collections');
     insert into public.facture_sources select * from jsonb_populate_recordset(null::public.facture_sources,b.snapshot->'facture_sources');
+    -- Profiles are not part of business snapshots either. Keep historical
+    -- author labels, but clear an auteur_id whose profile has since been removed.
     insert into public.hotel_messages overriding system value
-      select * from jsonb_populate_recordset(null::public.hotel_messages,b.snapshot->'hotel_messages');
+      select * from jsonb_populate_recordset(
+        null::public.hotel_messages,
+        coalesce((
+          select jsonb_agg(
+            case
+              when row_data.value->>'auteur_id' is not null
+               and not exists (
+                 select 1 from public.profiles p
+                  where p.id::text=row_data.value->>'auteur_id'
+               )
+              then jsonb_set(row_data.value,'{auteur_id}','null'::jsonb,true)
+              else row_data.value
+            end
+          )
+          from jsonb_array_elements(b.snapshot->'hotel_messages') row_data(value)
+        ),'[]'::jsonb)
+      );
     -- Explicit IDs do not advance an identity sequence. Keep the shared sequence
     -- above every message ID still present across all hotels.
     perform pg_catalog.setval(
