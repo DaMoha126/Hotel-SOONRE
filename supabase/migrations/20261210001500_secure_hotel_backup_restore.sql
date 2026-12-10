@@ -135,7 +135,30 @@ begin
 
     -- Restore referenced records before dependants.
     insert into public.clients select * from jsonb_populate_recordset(null::public.clients,b.snapshot->'clients');
-    insert into public.chambres select * from jsonb_populate_recordset(null::public.chambres,b.snapshot->'chambres');
+    -- The two guarded housekeeping updates below each increment version.
+    -- Offset only check-in rooms by two on insert so their final version matches
+    -- the saved version after both updates.
+    insert into public.chambres
+      select * from jsonb_populate_recordset(
+        null::public.chambres,
+        coalesce((
+          select jsonb_agg(
+            case when exists (
+              select 1
+                from jsonb_array_elements(b.snapshot->'reservations') r(value)
+               where r.value->>'statut'='checkin'
+                 and r.value->>'chambre_id'=room_data.value->>'id'
+            )
+            then jsonb_set(
+              room_data.value,
+              '{version}',
+              to_jsonb(coalesce((room_data.value->>'version')::bigint,1)-2)
+            )
+            else room_data.value end
+          )
+          from jsonb_array_elements(b.snapshot->'chambres') room_data(value)
+        ),'[]'::jsonb)
+      );
     insert into public.menu select * from jsonb_populate_recordset(null::public.menu,b.snapshot->'menu');
     insert into public.stock select * from jsonb_populate_recordset(null::public.stock,b.snapshot->'stock');
     insert into public.sessions_caisse select * from jsonb_populate_recordset(null::public.sessions_caisse,b.snapshot->'sessions_caisse');
