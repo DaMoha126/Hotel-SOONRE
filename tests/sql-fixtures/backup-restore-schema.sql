@@ -343,3 +343,30 @@ begin
 end $$;
 create trigger guard_document_finance before insert or delete or update on public.factures for each row execute function private.guard_document_finance();
 create trigger guard_document_finance before insert or delete or update on public.commandes for each row execute function private.guard_document_finance();
+
+
+-- Test-only stand-ins for the Supabase identity helpers, matching the access
+-- predicate used by private.check_backup_access in production.
+create or replace function private.mon_role()
+returns text language sql stable set search_path='' as $$
+ select nullif(current_setting('test.role',true),'')
+$$;
+create or replace function private.mon_hotel_id()
+returns uuid language sql stable set search_path='' as $$
+ select nullif(current_setting('test.hotel_id',true),'')::uuid
+$$;
+create or replace function private.is_super_admin()
+returns boolean language sql stable set search_path='' as $$
+ select coalesce(nullif(current_setting('test.is_super_admin',true),''),'false')::boolean
+$$;
+create or replace function private.check_backup_access(p_hotel uuid)
+returns void language plpgsql stable security definer set search_path='' as $$
+begin
+ if auth.uid() is null
+    or private.mon_role() is null
+    or private.mon_role() not in ('Super Administrateur','Directeur Général','Gérant')
+    or (not private.is_super_admin() and p_hotel is distinct from private.mon_hotel_id())
+    or not exists(select 1 from public.hotels where id=p_hotel) then
+  raise exception 'Accès sauvegarde refusé' using errcode='42501';
+ end if;
+end $$;
