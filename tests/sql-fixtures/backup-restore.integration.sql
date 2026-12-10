@@ -14,15 +14,12 @@ begin
  if preview->'counts'->>'reservations'<>'1' then raise exception 'preview count mismatch: %',preview; end if;
 
  -- A matching foreign key is not enough: references must belong to the same hotel.
- do $cross_hotel$
  begin
-  begin
-   insert into public.reservations(id,hotel_id,client_id,chambre_id,arrivee,depart,montant)
-   values('cross-hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','client-a','room-b','2026-12-10','2026-12-11',1000);
-   raise exception 'cross-hotel reference unexpectedly accepted';
-  exception when sqlstate '23503' then null;
-  end;
- end $cross_hotel$;
+  insert into public.reservations(id,hotel_id,client_id,chambre_id,arrivee,depart,montant)
+  values('cross-hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','client-a','room-b','2026-12-10','2026-12-11',1000);
+  raise exception 'cross-hotel reference unexpectedly accepted';
+ exception when sqlstate '23503' then null;
+ end;
 
  update public.clients set nom='Client modifié après sauvegarde' where id='client-a';
  update public.chambres set statut='libre',etat_menage='propre' where id='room-a';
