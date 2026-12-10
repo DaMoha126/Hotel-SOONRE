@@ -13,7 +13,10 @@ create table public.hotels(id uuid primary key, nom text not null);
 insert into public.hotels values
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Hotel test A'),
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Hotel test B');
-insert into public.profiles values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+insert into public.profiles values
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+insert into auth.users values ('99999999-9999-4999-8999-999999999999');
 
 create table public.clients(
  id text primary key, hotel_id uuid not null, nom text not null, prenom text,
@@ -237,7 +240,7 @@ create trigger test_reservation_departure after update on public.reservations
 for each row execute function test_departure_room();
 
 insert into public.clients(id,hotel_id,nom,prenom,type,tel,email,ville,pays,piece,num_piece,note,auth_user_id,version)
-values ('client-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Client A','Test','Particulier','00000000',null,null,null,'CNIB','TEST-0001',null,null,1);
+values ('client-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Client A','Test','Particulier','00000000',null,null,null,'CNIB','TEST-0001',null,'99999999-9999-4999-8999-999999999999',1);
 insert into public.chambres(id,hotel_id,numero,type,capacite,prix,statut,etat_menage,version)
 values ('room-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','01','Standard',1,15000,'occupee','a_nettoyer',7),
        ('room-b','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','02','Standard',1,15000,'libre','propre',3);
@@ -248,7 +251,7 @@ insert into public.hotel_messages(client_id,hotel_id,auteur_id,auteur_nom,auteur
 values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc','Test A','Gérant','message hotel A'),
        ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','cccccccc-cccc-4ccc-8ccc-cccccccccccc','Test B','Gérant','message hotel B');
 insert into public.hotel_message_reads(hotel_id,user_id,last_id)
-values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','cccccccc-cccc-4ccc-8ccc-cccccccccccc',999);
+values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','dddddddd-dddd-4ddd-8ddd-dddddddddddd',999);
 insert into private.hotel_financial_operations(operation,hotel_id,kind,document_id,payload,result)
 values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test','doc-a','{}','{}');
 
