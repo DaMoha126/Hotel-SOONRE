@@ -34,7 +34,7 @@ begin
  then raise exception 'message read cursor not reset'; end if;
  if (select count(*) from public.hotel_messages where hotel_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')<>1
  then raise exception 'other hotel messages were modified'; end if;
- select last_value into seq_next from public.hotel_messages_id_seq;
+ seq_next:=nextval('public.hotel_messages_id_seq');
  if seq_next<=(select max(id) from public.hotel_messages) then raise exception 'identity sequence not advanced'; end if;
  if not exists(select 1 from private.hotel_backups where id=b and restore_tested_at is not null)
  then raise exception 'restore_tested_at not written'; end if;
