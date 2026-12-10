@@ -83,3 +83,14 @@ Le succès du workflow vérifiera donc une migration exécutée sur des tables b
 ### Références vers les comptes non sauvegardés
 
 La comparaison du schéma a également mis en évidence deux clés étrangères sortant du snapshot métier : clients.auth_user_id vers auth.users et hotel_messages.auteur_id vers profiles. Les comptes et profils ne font volontairement pas partie des sauvegardes. La restauration neutralise donc ces deux références lorsqu'un compte ou profil lié a été supprimé depuis la sauvegarde : le client et l'historique du message sont conservés, mais le lien vers le compte absent devient NULL. Le fixture vérifie maintenant ces deux cas après suppression fictive des comptes liés. Cela évite qu'une sauvegarde historique devienne irrécupérable simplement parce qu'un compte a été supprimé entre-temps.
+
+
+## Déclencheurs d'audit et contrôle inter-hôtels
+
+L'inspection en lecture seule du schéma Supabase a confirmé que les tables métier restaurées déclenchent un journal d'audit `public.audit_events` via `private.record_change()`. La restauration conserve ces déclencheurs : les suppressions et réinsertions sont journalisées, et si la restauration échoue, les événements écrits dans la sous-transaction sont annulés avec les changements métier. Les événements d'audit ne sont pas remplacés par la sauvegarde ancienne : l'historique des opérations de restauration reste append-only.
+
+Le fixture reproduit maintenant la table d'audit, la fonction de journalisation et les déclencheurs présents sur les tables concernées. Les tests vérifient que la restauration écrit des événements INSERT/DELETE, qu'un échec n'en laisse aucun partiel, et qu'une réservation ne peut pas référencer une chambre appartenant à un autre hôtel même si la clé étrangère simple existe.
+
+Les déclencheurs de protection financière sur les factures et commandes valident aussi que les métadonnées restent des objets JSON. Les règles qui dépendent du rôle `authenticated` ne sont pas simulées comme une vraie session Supabase : la restauration est exécutée dans un contexte synthétique privilégié, comme le chemin SECURITY DEFINER en production. Les tests n'attestent donc pas les permissions des rôles réels.
+
+Attention : les événements d'audit enregistrent les lignes avant/après en JSON, comme le déclencheur de production. Les champs personnels du client peuvent donc aussi être présents dans le journal d'audit ; celui-ci reste protégé par sa politique de lecture réservée à la direction.
