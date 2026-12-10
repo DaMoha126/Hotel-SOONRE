@@ -2,7 +2,7 @@
 select set_config('test.allowed_hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 
 do $$
-declare b uuid; preview jsonb; result jsonb; room public.chambres%rowtype; reads bigint; seq_next bigint;
+declare b uuid; preview jsonb; result jsonb; room public.chambres%rowtype; reads bigint; seq_next bigint; audit_before bigint;
 begin
  select id into b from private.hotel_backups where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and kind='daily';
  if b is null then raise exception 'fixture backup missing'; end if;
@@ -13,6 +13,17 @@ begin
  preview:=public.preview_hotel_backup('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b);
  if preview->'counts'->>'reservations'<>'1' then raise exception 'preview count mismatch: %',preview; end if;
 
+ -- A matching foreign key is not enough: references must belong to the same hotel.
+ do $cross_hotel$
+ begin
+  begin
+   insert into public.reservations(id,hotel_id,client_id,chambre_id,arrivee,depart,montant)
+   values('cross-hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','client-a','room-b','2026-12-10','2026-12-11',1000);
+   raise exception 'cross-hotel reference unexpectedly accepted';
+  exception when sqlstate '23503' then null;
+  end;
+ end $cross_hotel$;
+
  update public.clients set nom='Client modifié après sauvegarde' where id='client-a';
  update public.chambres set statut='libre',etat_menage='propre' where id='room-a';
  -- The business snapshot must survive deletion of linked auth/profile records.
@@ -21,9 +32,15 @@ begin
  insert into public.hotel_messages(client_id,hotel_id,auteur_nom,auteur_role,texte)
  values ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Test','Gérant','message ajouté après sauvegarde');
 
+ select count(*) into audit_before from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  result:=public.restore_hotel_backup('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b);
  if result->>'success'<>'true' then raise exception 'restore failed: %',result; end if;
 
+ if (select count(*) from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')<=audit_before
+ then raise exception 'restore did not emit audit events'; end if;
+ if not exists(select 1 from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and table_name='clients' and operation='DELETE')
+    or not exists(select 1 from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and table_name='clients' and operation='INSERT')
+ then raise exception 'client restore audit trail incomplete'; end if;
  if (select nom from public.clients where id='client-a')<>'Client A'
  then raise exception 'client snapshot not restored'; end if;
  if (select auth_user_id from public.clients where id='client-a') is not null
@@ -59,14 +76,17 @@ for each row execute function public.test_fail_client_restore();
 
 select set_config('test.fail_restore','yes',false);
 do $$
-declare b uuid; result jsonb;
+declare b uuid; result jsonb; audit_before bigint;
 begin
  select id into b from private.hotel_backups where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and kind='daily';
  update public.clients set nom='État avant tentative en échec' where id='client-a';
+ select count(*) into audit_before from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
  result:=public.restore_hotel_backup('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',b);
  if result->>'success'<>'false' then raise exception 'expected controlled failure, got %',result; end if;
  if (select nom from public.clients where id='client-a')<>'État avant tentative en échec'
  then raise exception 'failed restore did not roll back changes'; end if;
+ if (select count(*) from public.audit_events where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')<>audit_before
+ then raise exception 'failed restore leaked audit events'; end if;
  if not exists(select 1 from private.hotel_backups where id=(result->>'pre_restore_backup_id')::uuid and kind='pre_restore')
  then raise exception 'pre-restore safety backup missing'; end if;
 end $$;
