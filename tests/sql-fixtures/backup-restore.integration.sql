@@ -1,5 +1,38 @@
 \set ON_ERROR_STOP on
-select set_config('test.allowed_hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+select set_config('test.role','Gérant',false);
+select set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('test.is_super_admin','false',false);
+
+-- Authorization matrix mirrors the production check_backup_access predicate.
+do $
+begin
+ begin
+  perform public.list_hotel_backups('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  raise exception 'manager accessed another hotel backups';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('test.role','Accueil / Réception',false);
+ begin
+  perform public.list_hotel_backups('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  raise exception 'reception role accessed backups';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('request.jwt.claim.sub','',false);
+ perform set_config('test.role','Gérant',false);
+ begin
+  perform public.list_hotel_backups('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  raise exception 'anonymous request accessed backups';
+ exception when insufficient_privilege then null;
+ end;
+ perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+ perform set_config('test.role','Super Administrateur',false);
+ perform set_config('test.is_super_admin','true',false);
+ if (select count(*) from public.list_hotel_backups('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'))<>0
+ then raise exception 'super admin could not query the other hotel'; end if;
+ perform set_config('test.role','Gérant',false);
+ perform set_config('test.is_super_admin','false',false);
+end $;
 
 do $$
 declare b uuid; preview jsonb; result jsonb; room public.chambres%rowtype; reads bigint; seq_next bigint; audit_before bigint;
