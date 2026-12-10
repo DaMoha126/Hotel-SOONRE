@@ -177,6 +177,13 @@ begin
     insert into public.facture_sources select * from jsonb_populate_recordset(null::public.facture_sources,b.snapshot->'facture_sources');
     insert into public.hotel_messages overriding system value
       select * from jsonb_populate_recordset(null::public.hotel_messages,b.snapshot->'hotel_messages');
+    -- Explicit IDs do not advance an identity sequence. Keep the shared sequence
+    -- above every message ID still present across all hotels.
+    perform pg_catalog.setval(
+      pg_catalog.pg_get_serial_sequence('public.hotel_messages','id')::regclass,
+      coalesce((select max(id) from public.hotel_messages),1),
+      exists(select 1 from public.hotel_messages)
+    );
     -- Read cursors are intentionally reset because the restored message history may be older.
     update public.hotel_message_reads set last_id=0,updated_at=now() where hotel_id=p_hotel;
     insert into private.hotel_financial_operations
