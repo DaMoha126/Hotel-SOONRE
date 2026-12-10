@@ -5,7 +5,7 @@ select set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 select set_config('test.is_super_admin','false',false);
 
 -- Authorization matrix mirrors the production check_backup_access predicate.
-do $
+do $auth_matrix$
 begin
  begin
   perform public.list_hotel_backups('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
@@ -32,9 +32,14 @@ begin
  then raise exception 'super admin could not query the other hotel'; end if;
  perform set_config('test.role','Gérant',false);
  perform set_config('test.is_super_admin','false',false);
-end $;
+end $auth_matrix$;
 
-do $$
+select set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+select set_config('test.role','Gérant',false);
+select set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('test.is_super_admin','false',false);
+
+do $
 declare b uuid; preview jsonb; result jsonb; room public.chambres%rowtype; reads bigint; seq_next bigint; audit_before bigint;
 begin
  select id into b from private.hotel_backups where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and kind='daily';
