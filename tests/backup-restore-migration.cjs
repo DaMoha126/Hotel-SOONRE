@@ -12,6 +12,9 @@ assert(sql.includes("private.save_business_backup(p_hotel,'pre_restore')"),'Crea
 assert(sql.includes("exception when others then"),'Restore has an atomic rollback handler');
 assert(sql.includes('pre_restore_backup_id'),'Returns the safety backup reference');
 assert(sql.includes('update public.hotel_message_reads set last_id=0'),'Resets read cursors when restoring an older message history');
+assert(sql.includes("set statut='terminee'") && sql.includes("where hotel_id=p_hotel and statut='checkin'"),'Checks out active stays inside the rollback subtransaction before deletion');
+assert(sql.includes("set statut='libre',etat_menage='propre'"),'Temporarily prepares rooms for restoring historical check-ins');
+assert(sql.includes("set statut=room_data.value->>'statut'") && sql.includes("etat_menage=room_data.value->>'etat_menage'"),'Restores saved room status and housekeeping state after check-in rows are reinserted');
 assert(sql.includes("row_data->>'hotel_id'")||sql.includes("value->>'hotel_id'"),'Rejects rows belonging to another hotel');
 assert(sql.includes('revoke all on function public.restore_hotel_backup(uuid,uuid) from public,anon'),'Revokes public and anonymous restore access');
 assert(sql.includes('grant execute on function public.restore_hotel_backup(uuid,uuid) to authenticated'),'Grants restore only to authenticated users');
