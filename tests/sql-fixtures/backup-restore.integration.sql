@@ -39,7 +39,7 @@ select set_config('test.role','Gérant',false);
 select set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
 select set_config('test.is_super_admin','false',false);
 
-do $
+do $main_restore$
 declare b uuid; preview jsonb; result jsonb; room public.chambres%rowtype; reads bigint; seq_next bigint; audit_before bigint;
 begin
  select id into b from private.hotel_backups where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and kind='daily';
@@ -97,7 +97,7 @@ begin
  if seq_next<=(select max(id) from public.hotel_messages) then raise exception 'identity sequence not advanced'; end if;
  if not exists(select 1 from private.hotel_backups where id=b and restore_tested_at is not null)
  then raise exception 'restore_tested_at not written'; end if;
-end $$;
+end $main_restore$;
 
 -- A forced insert failure must return success=false and roll back every partial change.
 create or replace function public.test_fail_client_restore()
