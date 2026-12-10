@@ -94,3 +94,8 @@ Le fixture reproduit maintenant la table d'audit, la fonction de journalisation 
 Les déclencheurs de protection financière sur les factures et commandes valident aussi que les métadonnées restent des objets JSON. Les règles qui dépendent du rôle `authenticated` ne sont pas simulées comme une vraie session Supabase : la restauration est exécutée dans un contexte synthétique privilégié, comme le chemin SECURITY DEFINER en production. Les tests n'attestent donc pas les permissions des rôles réels.
 
 Attention : les événements d'audit enregistrent les lignes avant/après en JSON, comme le déclencheur de production. Les champs personnels du client peuvent donc aussi être présents dans le journal d'audit ; celui-ci reste protégé par sa politique de lecture réservée à la direction.
+
+
+### Matrice d'autorisation simulée
+
+Le fixture reprend maintenant la logique de `private.check_backup_access` : identité présente, rôle autorisé (Super Administrateur, Directeur Général ou Gérant), hôtel courant correspondant, ou privilège super-administrateur, et existence de l'hôtel. Les tests couvrent un gérant limité à son hôtel, le refus du rôle Accueil/Réception, le refus d'une requête sans identité, et l'accès inter-hôtels du super-administrateur. Les fonctions d'identité (`auth.uid()`, `private.mon_role()`, `private.mon_hotel_id()` et `private.is_super_admin()`) lisent des paramètres de session de test ; ce n'est pas une authentification JWT Supabase réelle et cela ne remplace pas un test avec de vrais comptes en préproduction.
