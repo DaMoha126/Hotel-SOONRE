@@ -1,5 +1,7 @@
 create schema if not exists private;
 create extension if not exists pgcrypto;
+create role anon nologin;
+create role authenticated nologin;
 
 create table public.hotels(id uuid primary key, nom text not null);
 insert into public.hotels values
