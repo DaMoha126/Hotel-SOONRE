@@ -78,3 +78,8 @@ Ce fixture n'est toujours pas un clone complet de Supabase :
 - les permissions réelles des rôles Supabase, les Edge Functions et le flux authentifié ne sont pas testés.
 
 Le succès du workflow vérifiera donc une migration exécutée sur des tables beaucoup plus proches du schéma réel, avec les contraintes relationnelles et les scénarios sensibles de restauration. Il ne constituera toujours pas une preuve de compatibilité complète avec la production. Aucune migration ni écriture n'a été exécutée sur Supabase.
+
+
+### Références vers les comptes non sauvegardés
+
+La comparaison du schéma a également mis en évidence deux clés étrangères sortant du snapshot métier : clients.auth_user_id vers auth.users et hotel_messages.auteur_id vers profiles. Les comptes et profils ne font volontairement pas partie des sauvegardes. La restauration neutralise donc ces deux références lorsqu'un compte ou profil lié a été supprimé depuis la sauvegarde : le client et l'historique du message sont conservés, mais le lien vers le compte absent devient NULL. Le fixture vérifie maintenant ces deux cas après suppression fictive des comptes liés. Cela évite qu'une sauvegarde historique devienne irrécupérable simplement parce qu'un compte a été supprimé entre-temps.
