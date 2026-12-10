@@ -15,6 +15,9 @@ begin
 
  update public.clients set nom='Client modifié après sauvegarde' where id='client-a';
  update public.chambres set statut='libre',etat_menage='propre' where id='room-a';
+ -- The business snapshot must survive deletion of linked auth/profile records.
+ delete from auth.users where id='99999999-9999-4999-8999-999999999999';
+ delete from public.profiles where id='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
  insert into public.hotel_messages(client_id,hotel_id,auteur_nom,auteur_role,texte)
  values ('ffffffff-ffff-4fff-8fff-ffffffffffff','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Test','Gérant','message ajouté après sauvegarde');
 
@@ -23,6 +26,8 @@ begin
 
  if (select nom from public.clients where id='client-a')<>'Client A'
  then raise exception 'client snapshot not restored'; end if;
+ if (select auth_user_id from public.clients where id='client-a') is not null
+ then raise exception 'deleted auth user link was not cleared'; end if;
  select * into room from public.chambres where id='room-a';
  if room.statut<>'occupee' or room.etat_menage<>'a_nettoyer' or room.version<>7
  then raise exception 'check-in room state/version mismatch: %',row_to_json(room); end if;
@@ -30,6 +35,8 @@ begin
  then raise exception 'check-in reservation not restored'; end if;
  if (select count(*) from public.hotel_messages where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')<>1
  then raise exception 'message history not restored'; end if;
+ if (select auteur_id from public.hotel_messages where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') is not null
+ then raise exception 'deleted profile author link was not cleared'; end if;
  if (select last_id from public.hotel_message_reads where hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')<>0
  then raise exception 'message read cursor not reset'; end if;
  if (select count(*) from public.hotel_messages where hotel_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')<>1
