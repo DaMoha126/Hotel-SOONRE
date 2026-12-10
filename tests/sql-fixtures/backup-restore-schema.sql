@@ -256,3 +256,90 @@ insert into private.hotel_financial_operations(operation,hotel_id,kind,document_
 values ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','test','doc-a','{}','{}');
 
 select private.save_business_backup('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','daily') as test_backup_id \gset
+
+
+-- Production-aligned audit and cross-hotel guards used by restore DML.
+create or replace function auth.uid()
+returns uuid language sql stable as $$
+ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+$$;
+
+create table public.audit_events(
+ id bigint generated always as identity primary key,
+ hotel_id uuid, actor uuid, event_at timestamptz not null default now(),
+ table_name text not null, operation text not null, entity_id text,
+ before_row jsonb, after_row jsonb
+);
+
+create or replace function private.record_change()
+returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ insert into public.audit_events(hotel_id,actor,table_name,operation,entity_id,before_row,after_row)
+ values(coalesce(new.hotel_id,old.hotel_id),auth.uid(),tg_table_name,tg_op,
+        coalesce(new.id,old.id),case when tg_op<>'INSERT' then to_jsonb(old) end,
+        case when tg_op<>'DELETE' then to_jsonb(new) end);
+ return coalesce(new,old);
+end $$;
+
+create trigger audit_change after insert or delete or update on public.app_collections for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.caisse for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.chambres for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.clients for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.commandes for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.depenses for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.factures for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.menu for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.mouvements_stock for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.reservations for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.sessions_caisse for each row execute function private.record_change();
+create trigger audit_change after insert or delete or update on public.stock for each row execute function private.record_change();
+
+create or replace function private.check_hotel_links()
+returns trigger language plpgsql set search_path='' as $$
+declare j jsonb:=to_jsonb(new); target_hotel uuid; col text; tab text;
+begin
+ for col,tab in select * from (values
+   ('client_id','clients'),('chambre_id','chambres'),
+   ('article_id','stock'),('session_id','sessions_caisse')
+ ) x(c,t) loop
+  if j?col and j->>col is not null then
+   execute format('select hotel_id from public.%I where id=$1',tab)
+    into target_hotel using j->>col;
+   if target_hotel is distinct from new.hotel_id then
+    raise exception 'Référence étrangère à cet hôtel ou inaccessible' using errcode='23503';
+   end if;
+  end if;
+ end loop;
+ return new;
+end $$;
+create trigger check_hotel_links before insert or update on public.reservations for each row execute function private.check_hotel_links();
+create trigger check_hotel_links before insert or update on public.factures for each row execute function private.check_hotel_links();
+create trigger check_hotel_links before insert or update on public.commandes for each row execute function private.check_hotel_links();
+create trigger check_hotel_links before insert or update on public.mouvements_stock for each row execute function private.check_hotel_links();
+
+create or replace function private.guard_document_finance()
+returns trigger language plpgsql set search_path='' as $$
+begin
+ if tg_op<>'DELETE' then
+  new.metadata:=coalesce(new.metadata,'{}'::jsonb);
+  if jsonb_typeof(new.metadata)<>'object' then
+   raise exception 'Métadonnées invalides' using errcode='23514';
+  end if;
+ end if;
+ if current_user<>'authenticated' then
+  if tg_op='DELETE' then return old; else return new; end if;
+ end if;
+ if tg_op='DELETE' then
+  if old.paye>0 then raise exception 'Un document encaissé ne peut pas être supprimé' using errcode='23514'; end if;
+  return old;
+ end if;
+ if (tg_op='INSERT' and new.paye<>0) or (tg_op='UPDATE' and new.paye is distinct from old.paye) then
+  raise exception 'Utilisez l’encaissement sécurisé' using errcode='23514';
+ end if;
+ if tg_op='UPDATE' and old.paye>0 and (to_jsonb(new)-array['version']) is distinct from (to_jsonb(old)-array['version']) then
+  raise exception 'Un document encaissé ne peut pas être modifié' using errcode='23514';
+ end if;
+ return new;
+end $$;
+create trigger guard_document_finance before insert or delete or update on public.factures for each row execute function private.guard_document_finance();
+create trigger guard_document_finance before insert or delete or update on public.commandes for each row execute function private.guard_document_finance();
