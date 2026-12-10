@@ -109,6 +109,13 @@ begin
   v_before_id:=private.save_business_backup(p_hotel,'pre_restore');
 
   begin
+    -- A check-in cannot be deleted directly: the housekeeping guard requires checkout.
+    -- Convert it to a completed stay first. This is inside the rollback subtransaction.
+    -- The departure trigger may mark the room dirty; room state is restored below.
+    update public.reservations
+       set statut='terminee'
+     where hotel_id=p_hotel and statut='checkin';
+
     -- Delete dependants before their referenced rows.
     delete from public.hotel_messages where hotel_id=p_hotel;
     delete from public.facture_sources where hotel_id=p_hotel;
@@ -132,7 +139,35 @@ begin
     insert into public.menu select * from jsonb_populate_recordset(null::public.menu,b.snapshot->'menu');
     insert into public.stock select * from jsonb_populate_recordset(null::public.stock,b.snapshot->'stock');
     insert into public.sessions_caisse select * from jsonb_populate_recordset(null::public.sessions_caisse,b.snapshot->'sessions_caisse');
+
+    -- Historical check-ins may reference rooms whose saved housekeeping state is dirty.
+    -- Temporarily make only those rooms eligible for the guarded check-in insert.
+    update public.chambres c
+       set statut='libre',etat_menage='propre'
+     where c.hotel_id=p_hotel
+       and exists (
+         select 1
+           from jsonb_array_elements(b.snapshot->'reservations') r(value)
+          where r.value->>'statut'='checkin'
+            and r.value->>'chambre_id'=c.id
+       );
+
     insert into public.reservations select * from jsonb_populate_recordset(null::public.reservations,b.snapshot->'reservations');
+
+    -- Reinstate the exact saved room status and housekeeping state after check-ins exist.
+    -- The room guard allows this trusted SECURITY DEFINER restore path.
+    update public.chambres c
+       set statut=room_data.value->>'statut',
+           etat_menage=room_data.value->>'etat_menage'
+      from jsonb_array_elements(b.snapshot->'chambres') room_data(value)
+     where c.hotel_id=p_hotel
+       and c.id=room_data.value->>'id'
+       and exists (
+         select 1
+           from jsonb_array_elements(b.snapshot->'reservations') r(value)
+          where r.value->>'statut'='checkin'
+            and r.value->>'chambre_id'=c.id
+       );
     insert into public.factures select * from jsonb_populate_recordset(null::public.factures,b.snapshot->'factures');
     insert into public.commandes select * from jsonb_populate_recordset(null::public.commandes,b.snapshot->'commandes');
     insert into public.mouvements_stock select * from jsonb_populate_recordset(null::public.mouvements_stock,b.snapshot->'mouvements_stock');
