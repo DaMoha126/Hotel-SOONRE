@@ -131,7 +131,8 @@ insert into public.chambres(id,hotel_id,numero,statut,etat_menage,version)
 values ('room-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','01','occupee','a_nettoyer',7),
        ('room-b','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','02','libre','propre',3);
 insert into public.reservations values
-('stay-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','client-a','room-a','checkin');
+('stay-a','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','client-a','room-a','confirmee');
+update public.reservations set statut='checkin' where id='stay-a';
 insert into public.hotel_messages(hotel_id,texte)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','message hotel A'),
        ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','message hotel B');
