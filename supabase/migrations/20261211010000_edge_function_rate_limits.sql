@@ -40,7 +40,7 @@ begin
    where p.id = auth.uid();
 
   if not found or v_profile.actif is distinct from true
-     or v_profile.role not in ('Gérant','Directeur Général','Super Administrateur') then
+     or coalesce(v_profile.role,'') not in ('Gérant','Directeur Général','Super Administrateur') then
     raise exception 'Accès refusé' using errcode='42501';
   end if;
 
