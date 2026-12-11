@@ -193,3 +193,40 @@ end
 $sync_quota$;
 
 select 'PASS server-side sync quotas: per-user, per-hotel, identity binding, expiry and HTTP 429' as result;
+
+
+-- Row-volume ceilings: 6,000 rows per user and 18,000 rows per hotel.
+delete from private.sync_rate_limits;
+do $sync_row_quota$
+declare i integer; rejected boolean; v_user uuid;
+begin
+  perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+  for i in 1..30 loop
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',200);
+  end loop;
+  rejected := false;
+  begin
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',1);
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception 'user row budget of 6,000 was not enforced'; end if;
+
+  delete from private.sync_rate_limits;
+  for i in 1..90 loop
+    v_user := md5('hotel-row-user-' || ((i-1)/30)::text)::uuid;
+    perform set_config('request.jwt.claim.sub',v_user::text,false);
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_user,200);
+  end loop;
+  v_user := md5('hotel-row-overflow-user')::uuid;
+  perform set_config('request.jwt.claim.sub',v_user::text,false);
+  rejected := false;
+  begin
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',v_user,1);
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception 'hotel row budget of 18,000 was not enforced'; end if;
+end
+$sync_row_quota$;
+select 'PASS server-side sync row budgets: 6,000 per user and 18,000 per hotel' as result;
