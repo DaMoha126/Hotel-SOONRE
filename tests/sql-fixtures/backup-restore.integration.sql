@@ -230,3 +230,113 @@ begin
 end
 $sync_row_quota$;
 select 'PASS server-side sync row budgets: 6,000 per user and 18,000 per hotel' as result;
+
+
+-- Privileged Edge Function quotas: caller identity, hotel isolation,
+-- action-specific windows, per-user ceilings, shared hotel ceilings and expiry.
+insert into public.profiles(id,role,hotel_id,actif)
+values ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','Gérant','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true),
+       ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','Gérant','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true)
+on conflict(id) do update set role=excluded.role,hotel_id=excluded.hotel_id,actif=true;
+
+do $edge_quota$
+declare i integer; rejected boolean; v_user uuid;
+begin
+  if has_function_privilege('anon','public.consume_edge_quota(text,text,uuid)','EXECUTE')
+     or not has_function_privilege('authenticated','public.consume_edge_quota(text,text,uuid)','EXECUTE') then
+    raise exception 'Edge quota RPC grants are incorrect';
+  end if;
+
+  delete from private.edge_rate_limits;
+  perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+  perform set_config('test.role','Gérant',false);
+  perform set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+  for i in 1..10 loop
+    perform public.consume_edge_quota('create-user','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  end loop;
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception '11th create-user request was not limited'; end if;
+
+  for i in 1..5 loop
+    perform public.consume_edge_quota('reset-password','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  end loop;
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('reset-password','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception '6th reset-password request was not limited'; end if;
+
+  perform set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+  perform public.consume_edge_quota('create-user','user','dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+  perform public.consume_edge_quota('create-user','hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'forged user quota scope accepted'; end if;
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','hotel','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb');
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'foreign hotel quota scope accepted'; end if;
+
+  update public.profiles set actif=false where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','user','dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'inactive account consumed privileged quota'; end if;
+  update public.profiles set actif=true,role='Accueil / Réception' where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','user','dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'reception account consumed privileged quota'; end if;
+  update public.profiles set role='Gérant' where id='dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+  update private.edge_rate_limits set window_started_at=clock_timestamp()-interval '16 minutes';
+  perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+  perform public.consume_edge_quota('reset-password','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+
+  delete from private.edge_rate_limits;
+  for i in 1..7 loop
+    v_user := md5('edge-hotel-user-' || i::text)::uuid;
+    insert into public.profiles(id,role,hotel_id,actif)
+    values(v_user,'Gérant','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true)
+    on conflict(id) do update set role='Gérant',hotel_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',actif=true;
+  end loop;
+  for i in 1..50 loop
+    v_user := md5('edge-hotel-user-' || (((i-1)/9)+1)::text)::uuid;
+    perform set_config('request.jwt.claim.sub',v_user::text,false);
+    perform public.consume_edge_quota('create-user','user',v_user);
+    perform public.consume_edge_quota('create-user','hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  end loop;
+  v_user := md5('edge-hotel-user-7')::uuid;
+  perform set_config('request.jwt.claim.sub',v_user::text,false);
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','hotel','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception '51st hotel create-user request was not limited'; end if;
+
+  perform set_config('request.jwt.claim.sub','',false);
+  rejected := false;
+  begin
+    perform public.consume_edge_quota('create-user','user','cccccccc-cccc-4ccc-8ccc-cccccccccccc');
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'unauthenticated Edge quota request accepted'; end if;
+end
+$edge_quota$;
+select 'PASS Edge Function quotas: identity, hotel scope, role/active checks, action isolation, expiry and HTTP 429' as result;
