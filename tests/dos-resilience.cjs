@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const reliability=fs.readFileSync(path.join(__dirname,'../reliability.js'),'utf8');
+const app=fs.readFileSync(path.join(__dirname,'../app.js'),'utf8');
+assert.match(reliability,/REFRESH_BASE_MS=45000,REFRESH_MAX_MS=600000/);
+assert.match(reliability,/refreshFailures=Math\.min\(refreshFailures\+1,8\)/);
+assert.match(reliability,/Math\.pow\(2,refreshFailures\)/);
+assert.match(reliability,/nextRefreshAt=Date\.now\(\)\+sleepJitter\(delay\)/);
+assert.match(reliability,/acquireRefreshLease\(owner\)/);
+assert.match(reliability,/releaseRefreshLease\(owner,lease\)/);
+assert.match(reliability,/if\(checking\|\|/);
+assert.match(app,/const batch=changes\.slice\(0,200\)/);
+assert.match(app,/p_changes:batch/);
+assert.match(app,/Réponse de synchronisation incohérente/);
+console.log('PASS Remote refresh uses exponential backoff, cross-tab lease and single-flight guard');
+console.log('PASS Cloud sync splits large updates into transactions of at most 200 rows');
