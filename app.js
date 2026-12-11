@@ -6829,10 +6829,12 @@ function queueCloudSync(){
    for(const[key,data]of cloudBaseline)if(!rows.has(key)){const split=key.indexOf(':');changes.push({table:key.slice(0,split),id:key.slice(split+1),version:baselineVersions.get(key),delete:true});}
    if(!changes.length){window.hotelSyncPending=false;localStorage.removeItem(recoveryKey());clearRecoveryAction();break;}
    persistRecovery();
-   const{data,error}=await sb.rpc('sync_hotel_changes',{p_hotel:db.hotelId,p_changes:changes});
+   // Keep each database transaction deliberately small; remaining changes are sent in the next loop.
+   const batch=changes.slice(0,200);
+   const{data,error}=await sb.rpc('sync_hotel_changes',{p_hotel:db.hotelId,p_changes:batch});
    if(error)throw new Error(error.message);
    wrote=true;
-   for(const result of data){const key=result.table+':'+result.id;if(result.deleted){cloudBaseline.delete(key);baselineVersions.delete(key);}else{const sent=changes.find(x=>x.table===result.table&&x.id===result.id);cloudBaseline.set(key,JSON.stringify(sent.data));baselineVersions.set(key,result.version);}}
+   for(const result of data){const key=result.table+':'+result.id;if(result.deleted){cloudBaseline.delete(key);baselineVersions.delete(key);}else{const sent=batch.find(x=>x.table===result.table&&x.id===result.id);if(!sent)throw new Error('Réponse de synchronisation incohérente');cloudBaseline.set(key,JSON.stringify(sent.data));baselineVersions.set(key,result.version);}}
   }
   if(wrote&&!window.hotelSyncPending)toast('Sauvegarde serveur confirmée');
  }).catch(error=>{
