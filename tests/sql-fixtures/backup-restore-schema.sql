@@ -370,3 +370,7 @@ begin
   raise exception 'Accès sauvegarde refusé' using errcode='42501';
  end if;
 end $$;
+
+-- Stub for the production RPC replaced by the staged migration under test.
+create or replace function public.sync_hotel_changes(p_hotel uuid,p_changes jsonb)
+returns jsonb language sql set search_path='' as $$ select '[]'::jsonb $$;
