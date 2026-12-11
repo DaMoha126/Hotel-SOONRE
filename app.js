@@ -5310,7 +5310,7 @@ function docHTML(doc, type, client, forPrint){
         `:''}
       </table>
     </div>
-    ${doc.notes?`<div style="margin-top:16px;padding:12px;background:#FDF8EF;border-radius:8px"><strong>Conditions / Notes :</strong><br>${doc.notes.replace(/\n/g,'<br>')}</div>`:''}
+    ${doc.notes?`<div style="margin-top:16px;padding:12px;background:#FDF8EF;border-radius:8px"><strong>Conditions / Notes :</strong><br>${escapeHtml(doc.notes).replace(/\r?\n/g,'<br>')}</div>`:''}
     ${type==='proforma'?`<div style="margin-top:14px;padding:12px;background:#fff8e1;border-left:4px solid #D4A017;border-radius:6px;font-size:12px">
       ℹ Cette proforma n'est pas une facture définitive. Elle sert de document préparatoire à la facturation.
     </div>`:''}
