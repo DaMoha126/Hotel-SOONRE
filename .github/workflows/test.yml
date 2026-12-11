@@ -47,5 +47,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql-fixtures/backup-restore-schema.sql
       - name: Apply staged restore migration to synthetic schema
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210001500_secure_hotel_backup_restore.sql
-      - name: Exercise restore, check-in guards and atomic rollback
+      - name: Apply staged server-side sync rate-limit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000000_server_sync_rate_limits.sql
+      - name: Exercise restore, check-in guards, rate limits and atomic rollback
         run: psql -v ON_ERROR_STOP=1 -f tests/sql-fixtures/backup-restore.integration.sql
