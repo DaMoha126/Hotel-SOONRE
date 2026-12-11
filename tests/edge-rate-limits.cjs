@@ -1,6 +1,6 @@
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const root=path.join(__dirname,'..');
-const migration=fs.readFileSync(path.join(root,'supabase/migrations/20261212000000_edge_function_rate_limits.sql'),'utf8');
+const migration=fs.readFileSync(path.join(root,'supabase/migrations/20261211010000_edge_function_rate_limits.sql'),'utf8');
 const create=fs.readFileSync(path.join(root,'supabase/functions/create-user/index.ts'),'utf8');
 const reset=fs.readFileSync(path.join(root,'supabase/functions/reset-password/index.ts'),'utf8');
 assert(migration.includes('create table if not exists private.edge_rate_limits'),'Creates private Edge Function quota table');
