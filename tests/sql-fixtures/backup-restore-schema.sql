@@ -8,14 +8,14 @@ create role anon nologin;
 create role authenticated nologin;
 
 create table auth.users(id uuid primary key);
-create table public.profiles(id uuid primary key);
+create table public.profiles(id uuid primary key, role text, hotel_id uuid, actif boolean not null default true);
 create table public.hotels(id uuid primary key, nom text not null);
 insert into public.hotels values
 ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Hotel test A'),
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','Hotel test B');
-insert into public.profiles values
-('cccccccc-cccc-4ccc-8ccc-cccccccccccc'),
-('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+insert into public.profiles(id,role,hotel_id,actif) values
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','Gérant','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true),
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','Gérant','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 insert into auth.users values ('99999999-9999-4999-8999-999999999999');
 
 create table public.clients(
