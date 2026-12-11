@@ -49,5 +49,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261210001500_secure_hotel_backup_restore.sql
       - name: Apply staged server-side sync rate-limit migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211000000_server_sync_rate_limits.sql
+      - name: Apply staged Edge Function rate-limit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261211010000_edge_function_rate_limits.sql
       - name: Exercise restore, check-in guards, rate limits and atomic rollback
         run: psql -v ON_ERROR_STOP=1 -f tests/sql-fixtures/backup-restore.integration.sql
