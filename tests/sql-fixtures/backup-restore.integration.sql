@@ -176,13 +176,16 @@ begin
   delete from private.sync_rate_limits where scope_type='hotel';
   perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
   for i in 1..180 loop
+    perform set_config('request.jwt.claim.sub',
+      md5('quota-user-' || ((i-1)/45)::text),false);
     perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',0);
+      md5('quota-user-' || ((i-1)/45)::text)::uuid,0);
   end loop;
+  perform set_config('request.jwt.claim.sub',md5('quota-user-0'),false);
   rejected := false;
   begin
     perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',0);
+      md5('quota-user-0')::uuid,0);
   exception when sqlstate 'PT429' then rejected := true;
   end;
   if not rejected then raise exception '181st hotel request was not rate limited'; end if;
