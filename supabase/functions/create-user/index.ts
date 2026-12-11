@@ -3,7 +3,7 @@ const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'au
 const ranks={'Maintenance':1,'Ménage':1,'Accueil / Réception':1,'Gérant':2,'Directeur Général':3,'Super Administrateur':4};
 const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json'}});
 const limited=error=>error?.code==='PT429';
-const weakPassword=(password,login)=>{const p=password.toLowerCase();const l=String(login??'').toLowerCase().split('@')[0];return /^(.)\\1+$/.test(p)||(l.length>=3&&p.includes(l))||['password','motdepasse','hotelsoonre','soonre','azerty','qwerty','123456','gerant','accueil','admin'].some(w=>p.includes(w));};
+const weakPassword=(password,login)=>{const p=password.toLowerCase();const l=String(login??'').toLowerCase().split('@')[0];return /^(.)\1+$/.test(p)||(l.length>=3&&p.includes(l))||['password','motdepasse','hotelsoonre','soonre','azerty','qwerty','123456','gerant','accueil','admin'].some(w=>p.includes(w));};
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
  if(req.method!=='POST')return response({error:'Méthode non autorisée'},405);
