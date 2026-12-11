@@ -1,0 +1,17 @@
+const assert=require('assert'),fs=require('fs'),path=require('path');
+const root=path.join(__dirname,'..');
+const sql=fs.readFileSync(path.join(root,'supabase/migrations/20261211000000_server_sync_rate_limits.sql'),'utf8');
+assert(sql.includes('create table if not exists private.sync_rate_limits'),'Creates private quota storage');
+assert(sql.includes('enable row level security'),'Enables RLS on quota storage');
+assert(sql.includes('revoke all on table private.sync_rate_limits from public, anon, authenticated'),'Quota storage is not directly accessible');
+assert(sql.includes('security definer') && sql.includes("set search_path = ''"),'Quota helper is hardened');
+assert(sql.includes("p_user is distinct from auth.uid()"),'Caller cannot charge another account');
+assert(sql.includes('p_hotel is distinct from private.mon_hotel_id()'),'Hotel scope is checked');
+assert(sql.includes('60::integer as max_requests') && sql.includes('6000::integer as max_rows'),'Per-user quota is defined');
+assert(sql.includes('180, 18000'),'Per-hotel quota is defined');
+assert(sql.includes("using errcode='PT429'"),'Quota exhaustion returns HTTP 429 through PostgREST');
+assert(sql.includes('on conflict (scope_type, scope_id) do update'),'Concurrent calls update quota atomically');
+assert(sql.includes('perform private.consume_sync_quota(p_hotel, auth.uid(), jsonb_array_length(p_changes))'),'Sync RPC consumes server-side quota');
+assert(sql.includes("jsonb_typeof(p_changes) <> 'array'"),'Sync payload shape is validated');
+assert(sql.includes("revoke all on function public.sync_hotel_changes(uuid,jsonb) from public, anon"),'Sync RPC is not public/anonymous');
+console.log('PASS server sync rate limit migration: private storage, identity/hotel scope, atomic quotas and HTTP 429');

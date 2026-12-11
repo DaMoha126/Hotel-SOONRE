@@ -2469,8 +2469,14 @@ textarea.form-control{min-height:80px;resize:vertical}
 
         <div id="param-data" style="display:none">
           <div class="card">
-            <div class="card-header"><h3>Sauvegarde & Restauration</h3></div>
-            <p style="color:var(--muted);margin-bottom:14px">Exportez toutes vos données pour sauvegarde, ou restaurez à partir d'un fichier JSON.</p>
+            <div class="card-header"><h3>Sauvegardes automatiques du serveur</h3></div>
+            <p style="color:var(--muted);margin-bottom:14px">Consultez les sauvegardes quotidiennes, vérifiez leur intégrité et prévisualisez leur contenu avant restauration. Toute restauration crée d’abord une sauvegarde de sécurité.</p>
+            <button class="btn btn-ghost" onclick="loadServerBackups()">Charger les sauvegardes serveur</button>
+            <div id="serverBackupList" style="margin-top:14px" aria-live="polite">Cliquez sur « Charger » pour afficher les sauvegardes disponibles.</div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Sauvegarde & Restauration par fichier</h3></div>
+            <p style="color:var(--muted);margin-bottom:14px">Les sauvegardes JSON sont liées à un hôtel précis. L’import refuse tout fichier d’un autre hôtel et crée une copie de sécurité avant de remplacer les données. Les comptes et mots de passe ne sont jamais exportés. Les fichiers contiennent des données personnelles (dont les pièces d’identité) : conservez-les dans un emplacement sécurisé.</p>
             <div style="display:flex;gap:10px;flex-wrap:wrap">
               <button class="btn btn-primary" onclick="exportData()">📥 Exporter les données (JSON)</button>
               <button class="btn btn-ghost" onclick="document.getElementById('importFile').click()">📤 Importer</button>

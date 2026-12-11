@@ -651,8 +651,23 @@ function openResaModal(id){
         <div class="form-group full">
           <label>Client *</label>
           <select class="form-control" id="rClient" required>
-            <option value="">-- Choisir --</option>${clientsOpt}
+            <option value="">-- Choisir un client enregistré --</option>${clientsOpt}
           </select>
+          <button type="button" class="btn btn-sm btn-ghost" style="margin-top:8px" onclick="toggleResaNewClient()">＋ Ajouter un nouveau client</button>
+        </div>
+        <div class="form-group full" id="rNewClientFields" hidden>
+          <div class="card" style="padding:14px">
+            <strong>Nouveau client</strong>
+            <p class="muted" style="margin:4px 0 12px">Saisissez ses informations ici, sans quitter la réservation.</p>
+            <div class="form-grid">
+              <div class="form-group"><label>Nom *</label><input class="form-control" id="rNewClientNom" maxlength="120" autocomplete="family-name"></div>
+              <div class="form-group"><label>Prénom *</label><input class="form-control" id="rNewClientPrenom" maxlength="120" autocomplete="given-name"></div>
+              <div class="form-group"><label>Téléphone *</label><input class="form-control" id="rNewClientTel" maxlength="40" autocomplete="tel"></div>
+              <div class="form-group"><label>Email (facultatif)</label><input type="email" class="form-control" id="rNewClientEmail" maxlength="254" autocomplete="email"></div>
+              <div class="form-group"><label>Pièce d'identité *</label><select class="form-control" id="rNewClientPiece"><option value="">-- Choisir --</option><option value="CNIB">CNIB</option><option value="Passeport">Passeport</option></select></div>
+              <div class="form-group"><label>Numéro de pièce *</label><input class="form-control" id="rNewClientNumPiece" maxlength="80" autocomplete="off"></div>
+            </div>
+          </div>
         </div>
         <div class="form-group full">
           <label>Chambre *</label>
@@ -697,6 +712,16 @@ function openResaModal(id){
     <button class="btn btn-primary" onclick="document.getElementById('resaForm').requestSubmit()">💾 Enregistrer</button>
   `);
 }
+function toggleResaNewClient(){
+  const fields=document.getElementById('rNewClientFields'),select=document.getElementById('rClient');
+  if(!fields||!select)return;
+  const enabled=fields.hidden;
+  fields.hidden=!enabled;
+  select.disabled=enabled;
+  select.required=!enabled;
+  ['rNewClientNom','rNewClientPrenom','rNewClientTel'].forEach(id=>{const input=document.getElementById(id);if(input)input.required=enabled;});
+  if(enabled)document.getElementById('rNewClientNom')?.focus();
+}
 function calcResaTotal(){
   const chSel = document.getElementById('rChambre');
   const prix = parseFloat(chSel.options[chSel.selectedIndex]?.dataset.prix||0);
@@ -707,8 +732,19 @@ function calcResaTotal(){
 }
 function saveResa(e,id){
   e.preventDefault();
-  const clientId = document.getElementById('rClient').value;
+  const creatingClient=!document.getElementById('rNewClientFields')?.hidden;
+  const newClientData=creatingClient?{
+    nom:document.getElementById('rNewClientNom').value.trim(),
+    prenom:document.getElementById('rNewClientPrenom').value.trim(),
+    tel:document.getElementById('rNewClientTel').value.trim(),
+    email:document.getElementById('rNewClientEmail').value.trim(),
+    piece:document.getElementById('rNewClientPiece').value,
+    numPiece:document.getElementById('rNewClientNumPiece').value.trim(),
+    type:'Particulier',ville:'',pays:'',note:''
+  }:null;
+  const clientId = creatingClient?null:document.getElementById('rClient').value;
   const chambreId = document.getElementById('rChambre').value;
+  if(creatingClient&&(!newClientData.nom||!newClientData.prenom||!newClientData.tel||!newClientData.piece||!newClientData.numPiece)){toast('Renseignez le nom, le prénom, le téléphone et la pièce d’identité du nouveau client','error');return;}
   const arrivee = document.getElementById('rArrivee').value;
   const depart = document.getElementById('rDepart').value;
   const montant = parseFloat(document.getElementById('rMontant').value)||0;
@@ -717,7 +753,7 @@ function saveResa(e,id){
   const note = document.getElementById('rNote').value;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(arrivee)||!/^\d{4}-\d{2}-\d{2}$/.test(depart)||new Date(depart)<=new Date(arrivee)){toast('La date de départ doit être postérieure','error');return}
   const chTarif=db.chambres.find(c=>c.id===chambreId);
-  if(!chTarif || !db.clients.some(c=>c.id===clientId)){toast('Client ou chambre invalide','error');return;}
+  if(!chTarif || (!creatingClient&&!db.clients.some(c=>c.id===clientId))){toast('Client ou chambre invalide','error');return;}
   const nuits = Math.round((new Date(depart)-new Date(arrivee))/86400000);
   if(!Number.isFinite(montant)||!Number.isFinite(paye)||montant<0||paye<0||paye>montant){toast('Montants invalides','error');return;}
   if(['confirmee','checkin'].includes(statut) && db.reservations.some(r=>r.id!==id&&r.chambreId===chambreId&&['confirmee','checkin'].includes(r.statut)&&r.arrivee<depart&&r.depart>arrivee)){toast('Cette chambre est déjà réservée sur ces dates','error');return;}
@@ -728,15 +764,20 @@ function saveResa(e,id){
   if(statut==='checkin'&&db.reservations.some(r=>r.id!==id&&r.chambreId===chambreId&&r.statut==='checkin')){toast('Chambre déjà occupée','error');return;}
   if(paye!==(existing?.paye||0)){toast('Utilisez la facture pour enregistrer un paiement','warning');return;}
   if(existing&&db.factures.some(f=>f.refResa===id)&&(['clientId','chambreId','arrivee','depart','montant'].some(k=>existing[k]!==({clientId,chambreId,arrivee,depart,montant})[k])||statut==='annulee')){toast('Séjour facturé : dates, chambre et montant verrouillés','warning');return;}
+  let resolvedClientId=clientId;
+  if(creatingClient){
+    resolvedClientId=uid('cl');
+    db.clients.push({id:resolvedClientId,...newClientData});
+  }
   const oldRoom=id?db.reservations.find(r=>r.id===id)?.chambreId:null;
   if(id){
     const r = db.reservations.find(x=>x.id===id);
     if(!r){toast('Réservation introuvable','error');return;}
-    Object.assign(r,{clientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note});
+    Object.assign(r,{clientId:resolvedClientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note});
   } else {
     db.reservations.push({
       id:uid('rs'),ref:'RES-'+uid('ref').slice(4).toUpperCase(),
-      clientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note,
+      clientId:resolvedClientId,chambreId,arrivee,depart,nuits,montant,paye,statut,note,
       dateCreation:new Date().toISOString()
     });
   }
@@ -950,6 +991,7 @@ function renderClients(){
       <td>${escapeHtml(c.tel)}</td><td>${escapeHtml(c.email)}</td><td>${escapeHtml(c.ville||'-')}</td>
       <td>${escapeHtml(sejours)}</td><td>${escapeHtml(fmt(total))}</td>
       <td>
+        <button class="btn btn-sm btn-ghost" onclick="viewClient('${escapeInline(c.id)}')" aria-label="Voir la fiche" title="Voir la fiche">◉</button>
         <button class="btn btn-sm btn-ghost" onclick="editClient('${escapeInline(c.id)}')" aria-label="Modifier" title="Modifier">✎</button>
         <button class="btn btn-sm btn-danger" onclick="deleteClient('${escapeInline(c.id)}')" aria-label="Supprimer" title="Supprimer">×</button>
       </td>
@@ -973,11 +1015,12 @@ function openClientModal(id){
         <div class="form-group"><label>Ville</label><input class="form-control" id="clVille" value="${escapeHtml(c?c.ville||'':'Ouagadougou')}"></div>
         <div class="form-group"><label>Pays</label><input class="form-control" id="clPays" value="${escapeHtml(c?c.pays||'':'Burkina Faso')}"></div>
         <div class="form-group"><label>Type pièce</label>
-          <select class="form-control" id="clPiece">
-            ${['CNIB','Passeport','Permis'].map(p=>`<option ${escapeHtml(c&&c.piece===p?'selected':'')}>${escapeHtml(p)}</option>`).join('')}
+          <select class="form-control" id="clPiece" required>
+            <option value="">-- Choisir --</option>
+            ${['CNIB','Passeport',...(c&&c.piece==='Permis'?['Permis']:[])].map(p=>`<option value="${escapeHtml(p)}" ${escapeHtml(c&&c.piece===p?'selected':'')}>${escapeHtml(p)}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group full"><label>N° Pièce</label><input class="form-control" id="clNumPiece" value="${escapeHtml(c?c.numPiece||'':'')}"></div>
+        <div class="form-group full"><label>Numéro de pièce *</label><input class="form-control" id="clNumPiece" maxlength="80" required autocomplete="off" value="${escapeHtml(c?c.numPiece||'':'')}"></div>
         <div class="form-group full"><label>Note</label><textarea class="form-control" id="clNote">${escapeHtml(c?c.note||'':'')}</textarea></div>
       </div>
     </form>
@@ -995,12 +1038,44 @@ function saveClient(e,id){
     ville:document.getElementById('clVille').value,
     pays:document.getElementById('clPays').value,
     piece:document.getElementById('clPiece').value,
-    numPiece:document.getElementById('clNumPiece').value,
+    numPiece:document.getElementById('clNumPiece').value.trim(),
     note:document.getElementById('clNote').value
   };
+  if(!data.piece||!data.numPiece.trim()){toast('Sélectionnez une CNIB ou un passeport et saisissez son numéro','error');return;}
   if(id) Object.assign(db.clients.find(x=>x.id===id),data);
   else db.clients.push({id:uid('cl'),...data});
   saveDB();closeModal();renderClients();toast('Enregistré');
+}
+function viewClient(id){
+  const c=db.clients.find(x=>x.id===id);
+  if(!c){toast('Client introuvable','error');return;}
+  const stays=db.reservations.filter(r=>r.clientId===id).sort((a,b)=>(b.dateCreation||b.arrivee||'').localeCompare(a.dateCreation||a.arrivee||''));
+  window.currentClientDetailId=id;
+  const number=String(c.numPiece||'');
+  const masked=number.length>4?'••••••'+number.slice(-4):(number?'••••':'Non renseigné');
+  openModal('Fiche client',`
+    <div class="form-grid">
+      <div class="form-group full"><label>Identité</label><div style="font-size:17px;font-weight:700">${escapeHtml((c.prenom||'')+' '+(c.nom||''))}</div><div class="muted">${escapeHtml(c.type||'Particulier')}</div></div>
+      <div class="form-group"><label>Téléphone</label><div>${escapeHtml(c.tel||'—')}</div></div>
+      <div class="form-group"><label>Email</label><div>${escapeHtml(c.email||'—')}</div></div>
+      <div class="form-group"><label>Ville</label><div>${escapeHtml(c.ville||'—')}</div></div>
+      <div class="form-group"><label>Pays</label><div>${escapeHtml(c.pays||'—')}</div></div>
+      <div class="form-group full"><label>Pièce d'identité</label><div style="font-weight:600">${escapeHtml(c.piece||'Non renseignée')}</div><div style="display:flex;align-items:center;gap:8px;margin-top:5px"><span id="clientIdentityNumber">${escapeHtml(masked)}</span>${number?`<button type="button" class="btn btn-sm btn-ghost" id="toggleClientIdentity" onclick="toggleClientIdentityNumber()">Afficher</button>`:''}</div></div>
+      <div class="form-group full"><label>Séjours enregistrés</label><div>${stays.length}</div></div>
+      ${stays.length?`<div class="form-group full"><label>Historique des réservations</label><div style="display:grid;gap:8px">${stays.slice(0,5).map(r=>`<div class="card" style="padding:10px"><strong>${escapeHtml(r.ref||'Réservation')}</strong><div class="muted">${escapeHtml(fmtDate(r.arrivee))} → ${escapeHtml(fmtDate(r.depart))} · ${escapeHtml(r.statut||'')}</div></div>`).join('')}</div></div>`:''}
+      ${c.note?`<div class="form-group full"><label>Note</label><div>${escapeHtml(c.note)}</div></div>`:''}
+    </div>
+  `,`<button class="btn btn-ghost" onclick="closeModal()">Fermer</button><button class="btn btn-primary" onclick="editClient('${escapeInline(c.id)}')">✎ Modifier</button>`);
+}
+function toggleClientIdentityNumber(){
+  const c=db.clients.find(x=>x.id===window.currentClientDetailId);
+  const el=document.getElementById('clientIdentityNumber'),btn=document.getElementById('toggleClientIdentity');
+  if(!c||!el||!btn)return;
+  const visible=btn.dataset.visible==='true';
+  const value=String(c.numPiece||'');
+  el.textContent=visible?(value.length>4?'••••••'+value.slice(-4):(value?'••••':'Non renseigné')):value;
+  btn.textContent=visible?'Afficher':'Masquer';
+  btn.dataset.visible=String(!visible);
 }
 function editClient(id){openClientModal(id)}
 function deleteClient(id){
@@ -2094,29 +2169,132 @@ async function saveEditedUser(event,id){
  if(error){toast('Compte non modifié : '+error.message,'danger');return;}closeModal();await renderUsers();toast('Compte mis à jour');
 }
 
+const BACKUP_FORMAT='hotel-soonre-business-backup';
+const BACKUP_FORMAT_VERSION=2;
+function createBackupPayload(snapshot,hotelId,hotelName,exportedAt=new Date().toISOString()){
+ if(typeof hotelId!=='string'||!hotelId.trim())throw new Error('Hôtel actif introuvable');
+ return {format:BACKUP_FORMAT,formatVersion:BACKUP_FORMAT_VERSION,hotel:{id:hotelId,name:String(hotelName||'Hôtel Soonré')},exportedAt,snapshot:structuredClone(snapshot)};
+}
+function readBackupPayload(payload,expectedHotelId){
+ if(!payload||typeof payload!=='object'||Array.isArray(payload))throw new Error('Fichier de sauvegarde invalide');
+ if(payload.format!==BACKUP_FORMAT)throw new Error('Ancien format ou fichier non reconnu. Créez une nouvelle sauvegarde depuis l’hôtel concerné.');
+ if(payload.formatVersion!==BACKUP_FORMAT_VERSION)throw new Error('Version de sauvegarde non prise en charge.');
+ if(!payload.hotel||typeof payload.hotel.id!=='string'||!payload.hotel.id)throw new Error('Identité de l’hôtel absente de la sauvegarde.');
+ if(!expectedHotelId||payload.hotel.id!==expectedHotelId)throw new Error('Cette sauvegarde appartient à un autre hôtel. Importation refusée.');
+ if(typeof payload.exportedAt!=='string'||!Number.isFinite(Date.parse(payload.exportedAt)))throw new Error('Date de sauvegarde invalide.');
+ if(!payload.snapshot||typeof payload.snapshot!=='object'||Array.isArray(payload.snapshot))throw new Error('Contenu de sauvegarde invalide.');
+ const missing=IMPORT_KEYS.filter(key=>!Object.hasOwn(payload.snapshot,key));
+ if(missing.length)throw new Error('Sauvegarde incomplète : '+missing.join(', '));
+ validateImport(payload.snapshot);
+ return payload.snapshot;
+}
+function downloadBackupPayload(payload,filename){
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
 function exportSnapshot(){return Object.fromEntries(IMPORT_KEYS.filter(key=>Object.hasOwn(db,key)).map(key=>[key,structuredClone(db[key])]));}
 async function exportData(){
  if(!requireManager())return;
- await queueCloudSync();const data=exportSnapshot();
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='soonre-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
- toast(window.hotelSyncPending?'Copie locale exportée : certaines modifications attendent la sauvegarde serveur':'Données métier exportées ; les comptes et mots de passe sont gérés séparément',window.hotelSyncPending?'warning':'success');
+ await queueCloudSync();
+ const payload=createBackupPayload(exportSnapshot(),db.hotelId,db.config?.nom);
+ downloadBackupPayload(payload,'soonre-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json');
+ toast(window.hotelSyncPending?'Copie locale exportée : certaines modifications attendent encore la sauvegarde serveur':'Sauvegarde exportée pour '+(db.config?.nom||'cet hôtel')+'. Les comptes et mots de passe sont gérés séparément',window.hotelSyncPending?'warning':'success');
+}
+function preImportBackupKey(){return 'soonre-preimport:'+db.hotelId+':'+db.currentUser.id;}
+function exportPreImportBackup(){
+ try{
+  const saved=JSON.parse(localStorage.getItem(preImportBackupKey()));
+  if(saved?.hotelId!==db.hotelId||saved?.userId!==db.currentUser.id||!saved.snapshot)throw new Error('Copie préalable introuvable');
+  const payload=createBackupPayload(saved.snapshot,saved.hotelId,saved.hotelName,saved.createdAt);
+  downloadBackupPayload(payload,'soonre-avant-import-'+String(saved.createdAt).slice(0,10)+'.json');
+  toast('Copie de sécurité préalable exportée','success');
+ }catch(error){toast('Export de la copie préalable impossible : '+error.message,'danger');}
 }
 function importData(e){
-  const file = e.target.files[0];
-  if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async ev=>{
-    try{
-      const data = JSON.parse(ev.target.result);
-      if(!confirm('Cette action remplacera toutes les données actuelles. Continuer ?')) return;
-      if(!requireManager())return;
-      validateImport(data);
-      for(const key of IMPORT_KEYS)if(Object.hasOwn(data,key))db[key]=data[key];
-      saveDB();await queueCloudSync();
-      if(!window.hotelSyncPending){renderAll();toast('Données importées et sauvegardées');}
-    }catch(err){toast('Fichier invalide : '+err.message,'error')}
-  };
-  reader.readAsText(file);
+ const file=e.target.files?.[0];if(!file)return;
+ const input=e.target;
+ if(!requireManager()){input.value='';return;}
+ const reader=new FileReader();
+ reader.onload=async ev=>{
+  try{
+   if(!db.hotelId||!db.currentUser?.id)throw new Error('Aucun hôtel connecté.');
+   if(window.hotelSyncPending||recoveryBlocked)throw new Error('Une synchronisation est déjà en attente. Résolvez-la avant tout import.');
+   const payload=JSON.parse(ev.target.result);
+   const snapshot=readBackupPayload(payload,db.hotelId);
+   const counts=IMPORT_KEYS.filter(k=>Object.hasOwn(snapshot,k)).map(k=>k+': '+(Array.isArray(snapshot[k])?snapshot[k].length:'configuration')).join(', ');
+   if(!confirm('Importer la sauvegarde de « '+(payload.hotel.name||'cet hôtel')+' » du '+new Date(payload.exportedAt).toLocaleString('fr-FR')+' ?\n\nLes données métier actuelles seront remplacées. Une copie de sécurité sera créée avant toute modification.\n\n'+counts))return;
+   const safety={formatVersion:1,hotelId:db.hotelId,userId:db.currentUser.id,hotelName:db.config?.nom||'Hôtel Soonré',createdAt:new Date().toISOString(),snapshot:exportSnapshot(),baseline:[...cloudBaseline],versions:[...baselineVersions]};
+   // Refuse the import if the browser cannot retain a rollback copy.
+   localStorage.setItem(preImportBackupKey(),JSON.stringify(safety));
+   const safetyPayload=createBackupPayload(safety.snapshot,safety.hotelId,safety.hotelName,safety.createdAt);
+   downloadBackupPayload(safetyPayload,'soonre-avant-import-'+safety.createdAt.slice(0,10)+'.json');
+   for(const key of IMPORT_KEYS)if(Object.hasOwn(snapshot,key))db[key]=structuredClone(snapshot[key]);
+   saveDB();await queueCloudSync();
+   if(!window.hotelSyncPending){renderAll();toast('Import terminé et synchronisation confirmée. La copie préalable est conservée.','success');}
+   else toast('Import appliqué localement, mais la synchronisation serveur est en attente. Utilisez la copie préalable si nécessaire.','warning');
+  }catch(err){toast('Import refusé : '+err.message,'error');}
+  finally{input.value='';}
+ };
+ reader.onerror=()=>{toast('Lecture du fichier impossible.','error');input.value='';};
+ reader.readAsText(file);
+}
+async function loadServerBackups(){
+ if(!requireManager())return;
+ const host=document.getElementById('serverBackupList');if(!host)return;
+ host.textContent='Chargement des sauvegardes…';
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('list_hotel_backups',{p_hotel:hotelId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  renderServerBackups(Array.isArray(data)?data:[]);
+ }catch(error){
+  if(host.isConnected)host.textContent='Catalogue indisponible : la migration de restauration serveur doit d’abord être installée. Aucune donnée n’a été modifiée.';
+  console.warn('Lecture des sauvegardes serveur indisponible',error);
+ }
+}
+function renderServerBackups(rows){
+ const host=document.getElementById('serverBackupList');if(!host)return;
+ if(!rows.length){host.textContent='Aucune sauvegarde serveur disponible.';return;}
+ host.innerHTML=`<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Date</th><th>Type</th><th>Taille</th><th>Intégrité</th><th>Restauration</th><th></th></tr></thead><tbody>${rows.map(row=>{
+  const date=new Date(row.created_at),valid=row.fingerprint_valid===true;
+  const kind=({daily:'Automatique',manual:'Manuelle',pre_restore:'Avant restauration'})[row.kind]||row.kind;
+  const size=Number(row.size_bytes)||0;
+  return `<tr><td>${escapeHtml(date.toLocaleString('fr-FR'))}</td><td>${escapeHtml(kind)}</td><td>${escapeHtml(size<1048576?(size/1024).toFixed(1)+' Ko':(size/1048576).toFixed(2)+' Mo')}</td><td>${valid?'<span class="badge badge-success">Valide</span>':'<span class="badge badge-danger">Invalide</span>'}</td><td>${row.restore_tested_at?'Déjà restaurée':'Non testée'}</td><td><button class="btn btn-sm btn-ghost" ${valid?'':'disabled'} onclick="previewServerBackup('${escapeInline(row.backup_id)}')">Prévisualiser</button></td></tr>`;
+ }).join('')}</tbody></table></div>`;
+}
+async function previewServerBackup(backupId){
+ if(!requireManager())return;
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('preview_hotel_backup',{p_hotel:hotelId,p_backup_id:backupId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  if(!data?.fingerprint_valid)throw new Error('L’intégrité de cette sauvegarde n’est pas valide.');
+  const labels={clients:'Clients',chambres:'Chambres',reservations:'Réservations',factures:'Factures',commandes:'Commandes',stock:'Articles en stock',mouvements_stock:'Mouvements de stock',depenses:'Dépenses',caisse:'Mouvements de caisse',sessions_caisse:'Sessions de caisse',menu:'Articles du menu',app_collections:'Modules et paramètres',facture_sources:'Sources de factures',hotel_messages:'Messages',financial_operations:'Opérations financières'};
+  const counts=data.counts||{};
+  const summary=Object.entries(labels).map(([key,label])=>`<div class="form-group"><label>${escapeHtml(label)}</label><strong>${escapeHtml(counts[key]??0)}</strong></div>`).join('');
+  openModal('Aperçu de la sauvegarde',`<p>Cette sauvegarde date du <strong>${escapeHtml(new Date(data.created_at).toLocaleString('fr-FR'))}</strong>.</p><p class="muted">Hôtel : ${escapeHtml(db.config?.nom||'Hôtel Soonré')} · Empreinte vérifiée · ${escapeHtml(((Number(data.size_bytes)||0)/1048576).toFixed(2))} Mo</p><div class="form-grid">${summary}</div><p class="muted" style="margin-top:12px">La restauration remplacera les données métier actuelles. Une sauvegarde de sécurité sera créée automatiquement juste avant.</p>`,
+   `<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-danger" onclick="restoreServerBackup('${escapeInline(backupId)}')">Restaurer cette sauvegarde</button>`);
+ }catch(error){toast('Prévisualisation impossible : '+error.message,'danger');}
+}
+async function restoreServerBackup(backupId){
+ if(!requireManager())return;
+ if(window.hotelSyncPending||recoveryBlocked||localStorage.getItem(recoveryKey())){toast('Résolvez d’abord les modifications en attente avant une restauration.','danger');return;}
+ if(!confirm('CONFIRMATION 1/2 : toutes les données métier de cet hôtel seront remplacées par celles de la sauvegarde sélectionnée. Continuer ?'))return;
+ if(!confirm('CONFIRMATION 2/2 : une sauvegarde « avant restauration » sera créée. Confirmez-vous définitivement cette restauration ?'))return;
+ const hotelId=db.hotelId,actorId=db.currentUser?.id;
+ try{
+  const{data,error}=await sb.rpc('restore_hotel_backup',{p_hotel:hotelId,p_backup_id:backupId});
+  if(error)throw error;
+  if(hotelId!==db.hotelId||actorId!==db.currentUser?.id)return;
+  if(data?.success!==true)throw new Error((data?.error||data?.message||'La restauration a été annulée.')+(data?.pre_restore_backup_id?' Sauvegarde de sécurité : '+data.pre_restore_backup_id:''));
+  closeModal();
+  await loadCloudState({preserveLocalModules:false});
+  renderAll();
+  toast('Restauration terminée. Les données ont été rechargées depuis le serveur.','success');
+  await loadServerBackups();
+ }catch(error){toast('Restauration non effectuée : '+error.message,'danger');}
 }
 function resetData(){
   if(!confirm('⚠ ATTENTION : Le cache de ce navigateur sera effacé. Les données serveur seront conservées. Continuer ?')) return;
@@ -5132,7 +5310,7 @@ function docHTML(doc, type, client, forPrint){
         `:''}
       </table>
     </div>
-    ${doc.notes?`<div style="margin-top:16px;padding:12px;background:#FDF8EF;border-radius:8px"><strong>Conditions / Notes :</strong><br>${doc.notes.replace(/\n/g,'<br>')}</div>`:''}
+    ${doc.notes?`<div style="margin-top:16px;padding:12px;background:#FDF8EF;border-radius:8px"><strong>Conditions / Notes :</strong><br>${escapeHtml(doc.notes).replace(/\r?\n/g,'<br>')}</div>`:''}
     ${type==='proforma'?`<div style="margin-top:14px;padding:12px;background:#fff8e1;border-left:4px solid #D4A017;border-radius:6px;font-size:12px">
       ℹ Cette proforma n'est pas une facture définitive. Elle sert de document préparatoire à la facturation.
     </div>`:''}
@@ -6616,6 +6794,7 @@ function showRecoveryAction(){
  const banner=document.createElement('div');banner.id='pendingRecovery';banner.className='card';
  const label=document.createElement('p');label.textContent='Modifications non sauvegardées : réessayez, exportez une copie ou rechargez les données serveur.';banner.append(label);
  const action=(label,handler)=>{const b=document.createElement('button');b.className='btn btn-ghost';b.textContent=label;b.onclick=handler;banner.append(b);};
+ if(localStorage.getItem(preImportBackupKey()))action('Exporter la copie avant import',()=>exportPreImportBackup());
  action('Réessayer la sauvegarde',()=>retryRecovery());
  action('Exporter la copie',()=>{
   try{const saved=JSON.parse(localStorage.getItem(recoveryKey()));const source=saved?.formatVersion===2?saved.snapshot:saved;
@@ -6650,10 +6829,12 @@ function queueCloudSync(){
    for(const[key,data]of cloudBaseline)if(!rows.has(key)){const split=key.indexOf(':');changes.push({table:key.slice(0,split),id:key.slice(split+1),version:baselineVersions.get(key),delete:true});}
    if(!changes.length){window.hotelSyncPending=false;localStorage.removeItem(recoveryKey());clearRecoveryAction();break;}
    persistRecovery();
-   const{data,error}=await sb.rpc('sync_hotel_changes',{p_hotel:db.hotelId,p_changes:changes});
+   // Keep each database transaction deliberately small; remaining changes are sent in the next loop.
+   const batch=changes.slice(0,200);
+   const{data,error}=await sb.rpc('sync_hotel_changes',{p_hotel:db.hotelId,p_changes:batch});
    if(error)throw new Error(error.message);
    wrote=true;
-   for(const result of data){const key=result.table+':'+result.id;if(result.deleted){cloudBaseline.delete(key);baselineVersions.delete(key);}else{const sent=changes.find(x=>x.table===result.table&&x.id===result.id);cloudBaseline.set(key,JSON.stringify(sent.data));baselineVersions.set(key,result.version);}}
+   for(const result of data){const key=result.table+':'+result.id;if(result.deleted){cloudBaseline.delete(key);baselineVersions.delete(key);}else{const sent=batch.find(x=>x.table===result.table&&x.id===result.id);if(!sent)throw new Error('Réponse de synchronisation incohérente');cloudBaseline.set(key,JSON.stringify(sent.data));baselineVersions.set(key,result.version);}}
   }
   if(wrote&&!window.hotelSyncPending)toast('Sauvegarde serveur confirmée');
  }).catch(error=>{
@@ -6663,6 +6844,7 @@ function queueCloudSync(){
 }
 function validateImport(data){
  if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Objet JSON attendu');
+ if(!IMPORT_KEYS.some(key=>Object.hasOwn(data,key)))throw new Error('Aucune donnée métier reconnue dans le fichier');
  for(const key of Object.keys(data))if(['__proto__','constructor','prototype','currentUser','hotelId','users'].includes(key))throw new Error('Champ interdit : '+key);
  const inspect=value=>{if(!value||typeof value!=='object')return;for(const key of Object.keys(value)){if(['__proto__','constructor','prototype'].includes(key))throw new Error('Champ interdit : '+key);inspect(value[key]);}};inspect(data);
  for(const key of IMPORT_KEYS){if(!Object.hasOwn(data,key))continue;if(key==='config'){if(!data[key]||typeof data[key]!=='object'||Array.isArray(data[key]))throw new Error('Configuration invalide');continue;}
