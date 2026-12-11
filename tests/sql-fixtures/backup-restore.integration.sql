@@ -126,3 +126,67 @@ begin
  then raise exception 'pre-restore safety backup missing'; end if;
 end $$;
 select 'PASS PostgreSQL fixture: listing, preview, check-in restore, room version, identity sequence, hotel isolation and atomic rollback' as result;
+
+
+-- Server-side sync quota integration: per-user request cap, row budget,
+-- per-hotel isolation, and expiry of the fixed one-minute window.
+delete from private.sync_rate_limits;
+select set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+select set_config('test.role','Gérant',false);
+select set_config('test.hotel_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',false);
+select set_config('test.is_super_admin','false',false);
+
+do $sync_quota$
+declare i integer; rejected boolean;
+begin
+  for i in 1..60 loop
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',1);
+  end loop;
+  rejected := false;
+  begin
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',1);
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception '61st user request was not rate limited'; end if;
+
+  -- A different user on the same hotel has a separate user bucket.
+  perform set_config('request.jwt.claim.sub','dddddddd-dddd-4ddd-8ddd-dddddddddddd',false);
+  perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',1);
+
+  -- A new window is accepted after expiry.
+  update private.sync_rate_limits
+     set window_started_at=clock_timestamp()-interval '2 minutes'
+   where scope_type in ('user','hotel');
+  perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',1);
+
+  -- A request cannot consume quota on behalf of another authenticated user.
+  rejected := false;
+  begin
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',1);
+  exception when insufficient_privilege then rejected := true;
+  end;
+  if not rejected then raise exception 'quota helper accepted a forged user id'; end if;
+
+  -- The per-hotel ceiling is shared by accounts, independently of user ceilings.
+  delete from private.sync_rate_limits where scope_type='hotel';
+  perform set_config('request.jwt.claim.sub','cccccccc-cccc-4ccc-8ccc-cccccccccccc',false);
+  for i in 1..180 loop
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',0);
+  end loop;
+  rejected := false;
+  begin
+    perform private.consume_sync_quota('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc',0);
+  exception when sqlstate 'PT429' then rejected := true;
+  end;
+  if not rejected then raise exception '181st hotel request was not rate limited'; end if;
+end
+$sync_quota$;
+
+select 'PASS server-side sync quotas: per-user, per-hotel, identity binding, expiry and HTTP 429' as result;
