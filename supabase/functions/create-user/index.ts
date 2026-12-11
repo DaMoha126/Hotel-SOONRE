@@ -29,9 +29,9 @@ Deno.serve(async req=>{
   const hotel=caller.role==='Super Administrateur'?(hotel_id??caller.hotel_id):caller.hotel_id;
   if(role!=='Super Administrateur'&&!hotel)return response({error:'Hôtel obligatoire'},400);
   if(hotel){
+    const{data:found,error}=await admin.from('hotels').select('id').eq('id',hotel).single();if(error||!found)return response({error:'Hôtel invalide'},400);
     const {error:hotelQuotaError}=await userClient.rpc('consume_edge_quota',{p_action:'create-user',p_scope_type:'hotel',p_scope_id:hotel});
     if(hotelQuotaError)return response({error:limited(hotelQuotaError)?'Trop de créations de comptes pour cet hôtel. Réessayez dans une heure.':'Vérification de limite impossible.'},limited(hotelQuotaError)?429:503);
-    const{data:found,error}=await admin.from('hotels').select('id').eq('id',hotel).single();if(error||!found)return response({error:'Hôtel invalide'},400);
   }
   const email=login.includes('@')?login.toLowerCase():login.toLowerCase()+'@hotelsoonre.local';
   const{data:created,error:createError}=await admin.auth.admin.createUser({email,password,email_confirm:true});
