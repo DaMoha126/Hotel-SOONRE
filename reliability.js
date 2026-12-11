@@ -3,7 +3,7 @@
 'use strict';
 const capabilities={housekeeping:false,billing_split:false,stay_billing:false,stay_link:false,backups:false};
 window.soonreCapabilities=window.SOONRE_CAPABILITIES=capabilities;
-let context='',lastRead=null,lastWrite=null,refreshFailed=false,remoteChanged=false,checking=false,importPreview=null;
+let context='',lastRead=null,lastWrite=null,refreshFailed=false,remoteChanged=false,checking=false,importPreview=null,refreshFailures=0,nextRefreshAt=0;\nconst REFRESH_BASE_MS=45000,REFRESH_MAX_MS=600000,REFRESH_LEASE_MS=30000;\nconst refreshLeaseKey=owner=>'soonre-refresh-lease:'+owner;\nconst sleepJitter=ms=>Math.round(ms*(0.85+Math.random()*0.3));\nfunction acquireRefreshLease(owner){try{const key=refreshLeaseKey(owner),now=Date.now(),old=JSON.parse(localStorage.getItem(key)||'null');if(old&&old.expires>now)return false;const lease={token:Math.random().toString(36).slice(2),expires:now+REFRESH_LEASE_MS};localStorage.setItem(key,JSON.stringify(lease));return JSON.parse(localStorage.getItem(key)||'null')?.token===lease.token?lease:null;}catch{return {token:'tab-local',expires:Date.now()+REFRESH_LEASE_MS};}}\nfunction releaseRefreshLease(owner,lease){try{const key=refreshLeaseKey(owner),current=JSON.parse(localStorage.getItem(key)||'null');if(current?.token===lease?.token)localStorage.removeItem(key);}catch{}}
 const contextKey=()=>db.hotelId+':'+db.currentUser?.id;
 const same=owner=>owner===contextKey()&&db.currentUser?.actif;
 const safe=()=>cloudReady&&db.currentUser?.actif&&!recoveryBlocked&&!window.hotelSyncPending;
@@ -11,7 +11,7 @@ const stamp=value=>new Date(value).toLocaleTimeString('fr-FR',{hour:'2-digit',mi
 const originalLoad=loadCloudState,originalSync=queueCloudSync;
 loadCloudState=async function(...args){
  const owner=contextKey();
- if(context!==owner){context=owner;lastRead=null;lastWrite=null;for(const k of Object.keys(capabilities))capabilities[k]=false;}
+ if(context!==owner){context=owner;lastRead=null;lastWrite=null;refreshFailures=0;nextRefreshAt=0;for(const k of Object.keys(capabilities))capabilities[k]=false;}
  try{
   const result=await originalLoad.apply(this,args);if(!same(owner))return result;
   lastRead=Date.now();refreshFailed=false;remoteChanged=false;
@@ -50,21 +50,25 @@ async function remoteVersions(owner){
 function baselineFingerprint(){return JSON.stringify([...baselineVersions].map(([k,v])=>[k,Number(v)]).sort((a,b)=>a[0].localeCompare(b[0])));}
 function editing(){return document.getElementById('modalOverlay')?.classList.contains('active')||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')||window.SOONRE_HOUSEKEEPING?.isBusy()||window.SOONRE_BILLING?.isBusy?.();}
 async function refreshRemote(force=false){
- if(checking||!db.currentUser?.actif||recoveryBlocked||window.hotelSyncPending||!navigator.onLine||(!force&&document.hidden))return false;
- const owner=contextKey(),hotel=db.hotelId;checking=true;
+ if(checking||!db.currentUser?.actif||recoveryBlocked||window.hotelSyncPending||!navigator.onLine||(!force&&document.hidden)||(!force&&Date.now()<nextRefreshAt))return false;
+ const owner=contextKey(),hotel=db.hotelId,lease=acquireRefreshLease(owner);
+ if(!lease)return false;
+ checking=true;
  try{
-  if(!cloudReady){if(!force)return false;await loadCloudState({preserveLocalModules:false});if(same(owner)){const page=document.querySelector('.page.active')?.id?.replace('page-','');if(page)showPage(page);}return true;}
+  if(!cloudReady){if(!force)return false;await loadCloudState({preserveLocalModules:false});if(same(owner)){refreshFailures=0;nextRefreshAt=Date.now()+REFRESH_BASE_MS;const page=document.querySelector('.page.active')?.id?.replace('page-','');if(page)showPage(page);}return true;}
   const fingerprint=await remoteVersions(hotel);if(!same(owner)||!safe())return false;
-  remoteChanged=fingerprint!==baselineFingerprint();refreshFailed=false;
+  remoteChanged=fingerprint!==baselineFingerprint();refreshFailed=false;refreshFailures=0;nextRefreshAt=Date.now()+REFRESH_BASE_MS;
   if((remoteChanged||force)&&!editing()){
    await loadCloudState({preserveLocalModules:false});
    if(same(owner)){const page=document.querySelector('.page.active')?.id?.replace('page-','');if(page)showPage(page);}
   }else if(force&&editing())toast('Fermez la fenêtre ou terminez la saisie avant d’actualiser','warning');
   updateSyncStatus();return true;
- }catch(error){if(same(owner)){refreshFailed=true;updateSyncStatus();if(force)toast('Actualisation échouée : '+error.message,'warning');}return false;}
- finally{checking=false;}
+ }catch(error){
+  if(same(owner)){refreshFailed=true;refreshFailures=Math.min(refreshFailures+1,8);const delay=Math.min(REFRESH_BASE_MS*Math.pow(2,refreshFailures),REFRESH_MAX_MS);nextRefreshAt=Date.now()+sleepJitter(delay);updateSyncStatus();if(force)toast('Actualisation échouée : '+error.message,'warning');}
+  return false;
+ }finally{checking=false;releaseRefreshLease(owner,lease);}
 }
-setInterval(()=>refreshRemote(),45000);
+setInterval(()=>refreshRemote(),REFRESH_BASE_MS);
 window.addEventListener('focus',()=>refreshRemote());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshRemote();});
 window.SOONRE_RELIABILITY={refresh:refreshRemote,remoteVersions};
