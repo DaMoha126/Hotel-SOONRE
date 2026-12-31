@@ -7,6 +7,8 @@ const w = dom.window;
 w.eval(fs.readFileSync(require.resolve('../onboarding-model.js'),'utf8'));
 w.eval(fs.readFileSync(require.resolve('../onboarding.js'),'utf8'));
 assert.equal(w.document.querySelector('[data-panel="0"]').classList.contains('active'), true);
+w.document.querySelector('[name="hotel.name"]').value='Hôtel Test';
+w.document.querySelector('[name="hotel.city"]').value='Boromo';
 w.document.querySelector('#addBuilding').click();
 assert.equal(w.document.querySelectorAll('.building').length,1);
 w.document.querySelector('.building-name').value='Bloc A';
