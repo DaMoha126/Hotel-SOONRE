@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Configuration de votre hôtel — Hotel Soonré</title>
+<link rel="stylesheet" href="onboarding.css">
+<script defer src="onboarding-model.js"></script>
+<script defer src="onboarding.js"></script>
+</head>
+<body>
+<main class="shell">
+  <header class="brand"><a href="index.html" aria-label="Retour à Hotel Soonré">☀ <span>HOTEL SOONRÉ</span></a><span class="tag">CONFIGURATION INITIALE</span></header>
+  <section class="intro">
+    <p class="eyebrow">UN LOGICIEL QUI S'ADAPTE À VOTRE ÉTABLISSEMENT</p>
+    <h1>Parlons de votre hôtel.</h1>
+    <p>Quelques étapes pour décrire votre établissement. Nous préparerons ensuite un espace de gestion adapté à vos bâtiments, chambres et services.</p>
+    <div class="notice"><strong>Prototype de configuration</strong> — vos réponses sont enregistrées uniquement comme brouillon dans ce navigateur. Aucun compte ni aucune donnée d'hôtel n'est créé ou envoyé au serveur à ce stade.</div>
+  </section>
+  <section class="wizard card" aria-label="Questionnaire de configuration">
+    <div class="progress-head"><span id="stepLabel">Étape 1 sur 5</span><span id="progressPercent">20 %</span></div>
+    <div class="progress"><span id="progressBar"></span></div>
+    <nav class="steps" aria-label="Étapes">
+      <button class="step active" data-step="0" type="button">01 <span>Hôtel</span></button>
+      <button class="step" data-step="1" type="button">02 <span>Bâtiments</span></button>
+      <button class="step" data-step="2" type="button">03 <span>Services</span></button>
+      <button class="step" data-step="3" type="button">04 <span>Équipes</span></button>
+      <button class="step" data-step="4" type="button">05 <span>Fonctionnement</span></button>
+    </nav>
+    <form id="wizardForm" novalidate>
+      <section class="panel active" data-panel="0">
+        <h2>Votre établissement</h2><p class="muted">Commençons par les informations essentielles.</p>
+        <div class="fields">
+          <label>Nom de l'hôtel *<input name="hotel.name" required maxlength="120" placeholder="Ex. Hôtel Les Jardins"></label>
+          <label>Catégorie<select name="hotel.category"><option value="">Choisir</option><option>Hôtel</option><option>Auberge</option><option>Résidence hôtelière</option><option>Complexe touristique</option><option>Centre d'hébergement</option><option>Autre</option></select></label>
+          <label>Pays<input name="hotel.country" maxlength="80" placeholder="Ex. Burkina Faso"></label>
+          <label>Ville *<input name="hotel.city" required maxlength="120" placeholder="Ex. Boromo"></label>
+          <label class="wide">Adresse<input name="hotel.address" maxlength="240" placeholder="Quartier, rue, repère…"></label>
+          <label>Téléphone<input name="hotel.phone" maxlength="40" type="tel"></label>
+          <label>E-mail<input name="hotel.email" maxlength="120" type="email"></label>
+          <label>Devise<select name="hotel.currency"><option value="XOF">FCFA (XOF)</option><option value="XAF">FCFA (XAF)</option><option value="EUR">Euro (EUR)</option><option value="USD">Dollar (USD)</option></select></label>
+          <label>Fuseau horaire<select name="hotel.timezone"><option value="Africa/Ouagadougou">Afrique/Ouagadougou</option><option value="Africa/Abidjan">Afrique/Abidjan</option><option value="Africa/Dakar">Afrique/Dakar</option><option value="Africa/Lagos">Afrique/Lagos</option><option value="Europe/Paris">Europe/Paris</option><option value="UTC">UTC</option></select></label>
+        </div>
+      </section>
+      <section class="panel" data-panel="1">
+        <h2>Vos bâtiments et vos chambres</h2><p class="muted">Un hôtel peut avoir un seul bâtiment ou plusieurs blocs indépendants.</p>
+        <div id="buildings"></div>
+        <button type="button" class="secondary" id="addBuilding">＋ Ajouter un bâtiment</button>
+        <div class="totals" id="roomTotals">0 bâtiment · 0 chambre</div>
+      </section>
+      <section class="panel" data-panel="2">
+        <h2>Quels services proposez-vous ?</h2><p class="muted">Cochez uniquement les installations présentes. Des détails apparaîtront selon vos choix.</p>
+        <div class="facility-grid" id="facilities">
+          <label class="facility"><input type="checkbox" data-facility="restaurant"><span>🍽️ <b>Restaurant</b><small>Nom, capacité et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="bar"><span>🥤 <b>Bar</b><small>Nom et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="conference"><span>🎤 <b>Salles de conférence</b><small>Nombre et capacité</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="pool"><span>🏊 <b>Piscine</b><small>Nombre et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="gym"><span>🏋️ <b>Salle de sport</b><small>Nombre et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="parking"><span>🚗 <b>Parking</b><small>Capacité et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="spa"><span>🧖 <b>Spa / bien-être</b><small>Nom et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="events"><span>🎉 <b>Espaces événementiels</b><small>Nombre et détails</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="laundry"><span>🧺 <b>Blanchisserie</b><small>Interne ou externe</small></span></label>
+          <label class="facility"><input type="checkbox" data-facility="airport_shuttle"><span>🚌 <b>Navette / transport</b><small>Détails du service</small></span></label>
+        </div>
+        <div id="facilityDetails"></div>
+      </section>
+      <section class="panel" data-panel="3">
+        <h2>Vos équipes et services internes</h2><p class="muted">Ces choix permettront de préparer les espaces de travail et les accès des équipes.</p>
+        <div class="facility-grid departments">
+          <label class="facility"><input type="checkbox" value="reception"><span><b>Réception</b><small>Accueil et réservations</small></span></label>
+          <label class="facility"><input type="checkbox" value="housekeeping"><span><b>Étages / ménage</b><small>Chambres et entretien</small></span></label>
+          <label class="facility"><input type="checkbox" value="maintenance"><span><b>Maintenance</b><small>Équipements et réparations</small></span></label>
+          <label class="facility"><input type="checkbox" value="restaurant"><span><b>Restauration</b><small>Cuisine et service</small></span></label>
+          <label class="facility"><input type="checkbox" value="accounting"><span><b>Comptabilité</b><small>Finances et rapports</small></span></label>
+          <label class="facility"><input type="checkbox" value="security"><span><b>Sécurité</b><small>Surveillance et accès</small></span></label>
+          <label class="facility"><input type="checkbox" value="sales"><span><b>Commercial / événements</b><small>Ventes et événements</small></span></label>
+        </div>
+      </section>
+      <section class="panel" data-panel="4">
+        <h2>Comment fonctionne votre hôtel ?</h2><p class="muted">Ces règles serviront de base. Elles pourront être modifiées plus tard.</p>
+        <div class="fields">
+          <label>Heure d'arrivée<input type="time" name="operations.checkIn" value="14:00"></label>
+          <label>Heure de départ<input type="time" name="operations.checkOut" value="12:00"></label>
+          <label class="wide">Politique d'annulation<textarea name="operations.cancellationPolicy" rows="3" maxlength="1000" placeholder="Décrivez vos conditions d'annulation…"></textarea></label>
+          <label class="checkline wide"><input type="checkbox" name="operations.bookingRequiresDeposit"> Un acompte est-il obligatoire pour confirmer une réservation ?</label>
+        </div>
+        <h3>Moyens de paiement acceptés *</h3>
+        <div class="payment-list">
+          <label><input type="checkbox" value="cash"> Espèces</label><label><input type="checkbox" value="mobile_money"> Mobile Money</label><label><input type="checkbox" value="card"> Carte bancaire</label><label><input type="checkbox" value="bank_transfer"> Virement bancaire</label>
+        </div>
+        <div id="summary" class="summary"></div>
+      </section>
+      <div id="errors" class="errors" role="alert" aria-live="polite"></div>
+      <footer class="actions"><button type="button" class="secondary" id="prev" disabled>Précédent</button><span id="saveState" class="muted">Brouillon enregistré localement</span><button type="button" class="primary" id="next">Continuer →</button></footer>
+    </form>
+  </section>
+  <footer class="page-foot">Hotel Soonré · Questionnaire de configuration initiale · Version de démonstration</footer>
+</main>
+<template id="buildingTemplate">
+  <article class="building">
+    <header><div><span class="eyebrow">BÂTIMENT</span><h3 class="building-title">Bâtiment 1</h3></div><button type="button" class="remove">Supprimer</button></header>
+    <div class="fields">
+      <label>Nom du bâtiment<input class="building-name" maxlength="80" placeholder="Ex. Bâtiment principal"></label>
+      <label>Nombre d'étages<input class="building-floors" type="number" min="1" max="100" value="1"></label>
+    </div>
+    <div class="room-head"><b>Chambres</b><button type="button" class="add-room">＋ Ajouter une chambre</button></div>
+    <div class="rooms"></div>
+  </article>
+</template>
+<template id="roomTemplate">
+  <div class="room-row">
+    <label>Numéro<input class="room-number" maxlength="30" placeholder="101"></label>
+    <label>Type<select class="room-type"><option>Standard</option><option>Simple</option><option>Double</option><option>Suite</option><option>Familiale</option><option>PMR</option><option>Autre</option></select></label>
+    <label>Capacité<input class="room-capacity" type="number" min="1" max="20" value="1"></label>
+    <label>Tarif / nuit<input class="room-rate" type="number" min="0" step="1" value="0"></label>
+    <button type="button" class="remove-room" aria-label="Supprimer la chambre">×</button>
+  </div>
+</template>
+</body></html>
