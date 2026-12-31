@@ -33,7 +33,10 @@ $('input[name=multiBuilding][value=yes]').checked = true;
 change('input[name=multiBuilding][value=yes]');
 $('#buildingCount').value = '2';
 input('#buildingCount');
-assert.equal($$('#buildings .subcard').length, 2, 'deux bâtiments sont générés');
+assert.equal($('#buildings .subcard').length, 2, 'deux bâtiments sont générés');
+
+click('#next');
+assert.equal($('[data-step="1"]').classList.contains('active'), true, 'passage à la structure');
 
 $('[data-bname="0"]').value = 'Bâtiment A'; input('[data-bname="0"]');
 $('[data-bname="1"]').value = 'Bâtiment B'; input('[data-bname="1"]');
