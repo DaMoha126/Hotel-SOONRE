@@ -66,6 +66,8 @@
     past_due: 'badge-warning', suspended: 'badge-danger', cancelled: 'badge-neutral', expired: 'badge-danger'
   }[status] || 'badge-neutral');
 
+  const endOfDayIso = (value) => value ? new Date(value + 'T23:59:59.999Z').toISOString() : null;
+
   const effectiveSubscriptionStatus = (sub) => {
     if (!sub) return 'pending';
     if (['cancelled','suspended','expired'].includes(sub.status)) return sub.status;
@@ -718,8 +720,8 @@
         hotel_id: hotelId,
         plan_id: $('platformSubscriptionPlan').value || null,
         status: $('platformSubscriptionStatus').value,
-        trial_ends_at: $('platformTrialEnd').value || null,
-        current_period_end: $('platformPeriodEnd').value || null,
+        trial_ends_at: endOfDayIso($('platformTrialEnd').value),
+        current_period_end: endOfDayIso($('platformPeriodEnd').value),
         notes: $('platformSubscriptionNotes').value.trim(),
         updated_at: new Date().toISOString(),
         updated_by: db.currentUser?.id || null
