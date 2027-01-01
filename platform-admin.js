@@ -665,6 +665,16 @@
         '<td>' + actions + '</td></tr>';
     }).join('') || '<tr><td colspan="5">Aucun compte trouvé.</td></tr>';
 
+    const roleRows = (data.hotelRoles || []).map((role) => {
+      const hotel = hotelById[role.hotel_id];
+      const count = data.profiles.filter((user) => user.custom_role_id === role.id).length;
+      return '<tr><td><strong>' + esc(role.name) + '</strong><div class="platform-muted">' + esc(role.description || '') + '</div></td>' +
+        '<td>' + esc(hotel?.nom || '—') + '</td><td>' + esc(role.base_role) + '</td><td>' + count + '</td>' +
+        '<td><span class="badge ' + (role.is_system ? 'badge-info' : 'badge-neutral') + '">' + (role.is_system ? 'Prédéfini' : 'Personnalisé') + '</span></td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-action="role-edit" data-id="' + esc(role.id) + '">Configurer</button> ' +
+        (role.is_system ? '' : '<button class="btn btn-ghost btn-sm" data-action="role-delete" data-id="' + esc(role.id) + '">Supprimer</button>') + '</td></tr>';
+    }).join('') || '<tr><td colspan="6">Aucun rôle disponible.</td></tr>';
+
     const planCards = data.plans.map((plan) =>
       '<article class="platform-plan"><div><div class="platform-eyebrow">FORMULE SAAS</div><h3>' + esc(plan.name) + '</h3>' +
       '<div class="platform-muted">' + esc(plan.code) + ' · ' + (plan.billing_interval === 'yearly' ? 'Annuel' : 'Mensuel') + '</div></div>' +
@@ -722,7 +732,7 @@
       '</section>' +
       '<nav class="platform-tabs">' +
       '<button class="active" data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
-      '<button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button>' +
+      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button>' +
       '<button data-platform-tab="modules">Modules</button><button data-platform-tab="settings">Paramètres globaux</button><button data-platform-tab="audit">Journal global</button>' +
       '</nav>' +
       '<section class="platform-panel" id="platform-panel-hotels"><div class="platform-section-head"><div><h2>Tous les hôtels</h2><p>Ouvre un espace hôtel ou modifie sa fiche et son statut.</p></div>' +
@@ -732,6 +742,9 @@
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformUserSearch" type="search" placeholder="Nom, identifiant ou hôtel…"><button class="btn btn-primary" data-action="user-create">+ Créer un compte</button></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Utilisateur</th><th>Hôtel</th><th>Rôle</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="platformUserRows">' + userRows + '</tbody></table></div>' +
       '<p class="platform-note">Les rôles prédéfinis et l’activation des comptes sont modifiables. La création de rôles entièrement personnalisés nécessite encore l’adaptation des contrôles d’accès de tous les services serveur ; cette interface ne simule pas cette capacité.</p></section>' +
+      '<section class="platform-panel" id="platform-panel-roles" hidden><div class="platform-section-head"><div><h2>Rôles & permissions</h2><p>Crée des rôles par hôtel, personnalise les profils prédéfinis et contrôle chaque action autorisée.</p></div><button class="btn btn-primary" data-action="role-create">+ Créer un rôle</button></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Rôle</th><th>Hôtel</th><th>Profil de départ</th><th>Utilisateurs</th><th>Type</th><th>Actions</th></tr></thead><tbody>' + roleRows + '</tbody></table></div>' +
+      '<p class="platform-note">Les rôles prédéfinis sont modifiables mais ne peuvent pas être supprimés. Un rôle personnalisé ne peut pas être supprimé tant qu’il est attribué à un utilisateur. Les autorisations sont vérifiées par Supabase.</p></section>' +
       '<section class="platform-panel" id="platform-panel-plans" hidden><div class="platform-section-head"><div><h2>Formules SaaS</h2><p>Définis les tarifs, limites et options commerciales de tes offres.</p></div><button class="btn btn-primary" data-action="plan-create">+ Nouvelle formule</button></div>' +
       '<div class="platform-plan-grid">' + planCards + '</div><p class="platform-note">Les prix et formules sont enregistrés dans le SaaS. Aucun paiement réel n’est encaissé : la connexion à un prestataire de paiement reste à intégrer.</p></section>' +
       '<section class="platform-panel" id="platform-panel-subscriptions" hidden><div class="platform-section-head"><div><h2>Abonnements des hôtels</h2><p>Attribue une formule et gère le statut administratif de chaque abonnement.</p></div></div>' +
