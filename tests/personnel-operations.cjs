@@ -8,7 +8,7 @@ const result=await dom.window.eval(`(()=>{
  db.personnel=[{id:'e1',matricule:'HS-1',nom:'Dao',prenom:'Awa',poste:'Réceptionniste',service:'Accueil / Réception',actif:true},{id:'e2',matricule:'HS-2',nom:'Sawadogo',prenom:'Issa',poste:'Agent entretien',service:'Ménage',actif:true}];
  db.pointages=[];db.permanences=[];saveDB=()=>{};toast=()=>{};confirmDialog=(message,callback)=>callback();
  const add=(tag,id,value)=>{let el=document.getElementById(id);if(!el){el=document.createElement(tag);el.id=id;document.body.append(el);}el.value=value;return el;};
- add('input','ptDt','2027-01-01');add('select','ptEmp','e1');add('select','ptSh','jour');add('input','ptAr','');add('input','ptDe','');add('input','ptNt','');
+ add('input','ptDate','2027-01-01');add('input','ptDt','2027-01-01');add('select','ptEmp','e1');add('select','ptSh','jour');add('input','ptAr','');add('input','ptDe','');add('input','ptNt','');
  savePointage({preventDefault(){}},'');check(db.pointages.length===0,'Rejects attendance without an arrival time');
  document.getElementById('ptAr').value='08:00';savePointage({preventDefault(){}},'');check(db.pointages.length===1&&db.pointages[0].arrivee==='08:00','Accepts valid arrival record');
  savePointage({preventDefault(){}},'');check(db.pointages.length===1,'Rejects duplicate employee attendance for the same date');
