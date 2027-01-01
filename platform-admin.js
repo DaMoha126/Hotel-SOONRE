@@ -458,7 +458,7 @@
       return;
     }
     const email = login.includes('@') ? login.toLowerCase() : login.toLowerCase() + '@hotelsoonre.local';
-    let createdId = data.userId || data.user?.id || data.profile?.id;
+    let createdId = data.userId || data.user?.id || data.profile?.id || data.id;
     if (!createdId) {
       const lookup = await sb.from('profiles').select('id').eq('hotel_id',hotel_id).eq('email',email).maybeSingle();
       createdId = lookup.data?.id;
