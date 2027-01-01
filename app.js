@@ -6794,3 +6794,163 @@ async function saveHotel(event){
  }catch(error){toast('Création non confirmée : '+error.message+'. Réessayez avec les mêmes informations.','danger');}
  finally{hotelCreationBusy=false;if(button.isConnected){button.disabled=false;button.textContent='Créer l’hôtel';}const add=document.getElementById('addHotelButton');if(add)add.disabled=false;}
 }
+
+
+// ============ CENTRE DE CONTRÔLE SUPER ADMINISTRATEUR ============
+// Le tableau de bord global n'utilise jamais les données locales d'un hôtel
+// comme s'il s'agissait de statistiques multi-hôtels.
+const platformAdminStyles = document.createElement('style');
+platformAdminStyles.textContent = `
+.platform-admin{display:grid;gap:20px}
+.platform-hero{background:linear-gradient(125deg,#102b42,#174c66);color:#fff;border-radius:18px;padding:26px;display:flex;justify-content:space-between;gap:20px;align-items:center}
+.platform-hero h2{font-size:24px;color:#fff;margin:5px 0 8px}
+.platform-hero p{color:#d4e5ed;max-width:680px}
+.platform-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:800;color:#7dd3fc;text-transform:uppercase}
+.platform-stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+.platform-stat strong{display:block;font-size:28px;color:#102b42}
+.platform-stat span{font-size:12px;color:var(--muted)}
+.platform-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.platform-section-head h2{font-size:18px;margin:0}
+.platform-hotel-grid,.platform-tools-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:13px}
+.platform-hotel{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;display:grid;gap:12px}
+.platform-hotel h3{font-size:16px;margin:0;overflow-wrap:anywhere}
+.platform-hotel .hotel-id{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.platform-hotel-actions{display:flex;gap:8px;flex-wrap:wrap}
+.platform-tool{background:#fff;border:1px solid var(--line);border-radius:13px;padding:16px;display:flex;gap:12px;align-items:flex-start}
+.platform-tool .tool-icon{font-size:22px}
+.platform-tool h3{font-size:14px;margin:0 0 4px}
+.platform-tool p{font-size:11px;color:var(--muted);margin:0 0 10px}
+.platform-tool.is-planned{background:#f8fafc}
+.platform-search{max-width:360px;width:100%}
+.platform-admin-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:700px){.platform-hero{align-items:flex-start;flex-direction:column}.platform-section-head{align-items:flex-start;flex-direction:column}.platform-search{max-width:none}}
+`;
+document.head.append(platformAdminStyles);
+
+let platformWorkspaceHotelId = null;
+function platformNode(tag, className, textContent){
+ const node=document.createElement(tag);
+ if(className)node.className=className;
+ if(textContent!==undefined)node.textContent=textContent;
+ return node;
+}
+function renderPlatformDashboard(){
+ if(!canCreateHotel())return;
+ const page=document.getElementById('page-dashboard');
+ if(!page)return;
+ page.replaceChildren();
+ const root=platformNode('div','platform-admin');
+ const hero=platformNode('section','platform-hero');
+ const intro=document.createElement('div');
+ intro.append(platformNode('div','platform-eyebrow','CONSOLE DE PILOTAGE · HOTEL SOONRÉ'));
+ intro.append(platformNode('h2','',"Centre de contrôle de la plateforme"));
+ intro.append(platformNode('p','',"Gérez les établissements, les accès et les services du SaaS depuis un espace central. Les actions disponibles sont celles déjà reliées aux services sécurisés du projet."));
+ const heroActions=platformNode('div','platform-admin-bar');
+ const add=platformNode('button','btn btn-gold','+ Ajouter un hôtel');add.type='button';add.onclick=openHotelModal;heroActions.append(add);
+ hero.append(intro,heroActions);root.append(hero);
+
+ const stats=platformNode('div','kpi-grid');
+ const stat=platformNode('div','platform-stat');stat.append(platformNode('strong','',String(availableHotels.length)),platformNode('span','',"Hôtels visibles par le compte Super Administrateur"));stats.append(stat);
+ const access=platformNode('div','platform-stat');access.append(platformNode('strong','',"Contrôle global"),platformNode('span','',"Espace réservé au Super Administrateur"));stats.append(access);
+ const active=platformNode('div','platform-stat');active.append(platformNode('strong','',"Sécurisé"),platformNode('span','',"Les données d'un hôtel restent isolées"));stats.append(active);
+ root.append(stats);
+
+ const hotelsSection=document.createElement('section');
+ const heading=platformNode('div','platform-section-head');
+ const headingText=document.createElement('div');headingText.append(platformNode('h2','',"Tous les hôtels"),platformNode('p','',"Ouvrez directement l'espace de gestion d'un établissement."));
+ const search=document.createElement('input');search.className='form-control platform-search';search.type='search';search.placeholder='Rechercher un hôtel…';search.setAttribute('aria-label','Rechercher un hôtel');
+ heading.append(headingText,search);hotelsSection.append(heading);
+ const grid=platformNode('div','platform-hotel-grid');
+ const renderHotels=(query='')=>{
+  grid.replaceChildren();
+  const matches=availableHotels.filter(h=>h.nom.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')));
+  if(!matches.length){const empty=platformNode('div','card',availableHotels.length?'Aucun hôtel ne correspond à cette recherche.':'Aucun hôtel accessible avec ce compte.');grid.append(empty);return;}
+  matches.forEach(h=>{
+   const card=platformNode('article','platform-hotel');
+   const top=document.createElement('div');top.append(platformNode('div','platform-eyebrow','ÉTABLISSEMENT'),platformNode('h3','',h.nom),platformNode('div','hotel-id','Identifiant : '+h.id));
+   const actions=platformNode('div','platform-hotel-actions');
+   const open=platformNode('button','btn btn-primary','Ouvrir l’espace');open.type='button';open.onclick=()=>openHotelWorkspace(h.id);
+   const select=platformNode('button','btn btn-ghost btn-sm','Sélectionner');select.type='button';select.onclick=()=>openHotelWorkspace(h.id);
+   actions.append(open,select);card.append(top,actions);grid.append(card);
+  });
+ };
+ search.addEventListener('input',()=>renderHotels(search.value));
+ renderHotels();hotelsSection.append(grid);root.append(hotelsSection);
+
+ const toolsSection=document.createElement('section');
+ toolsSection.append(platformNode('div','platform-section-head').appendChild(platformNode('h2','',"Pilotage du SaaS"))&&toolsSection.lastChild);
+ const toolsGrid=platformNode('div','platform-tools-grid');
+ const tools=[
+  ['🏨','Gestion des hôtels','Créer un établissement et ouvrir son espace.','Disponible',()=>openHotelModal()],
+  ['👥','Utilisateurs et permissions','Accéder à la gestion des comptes et aux rôles existants.','Disponible',()=>openHotelWorkspace(db.hotelId,'parametres')],
+  ['🧾','Abonnements et formules','Plans, tarifs, renouvellements et limites par établissement.','À connecter au backend SaaS',null],
+  ['🧩','Modules et options','Contrôler les modules activés et leurs options par hôtel.','À connecter au backend SaaS',null],
+  ['⚙️','Paramètres de la plateforme','Règles communes, configuration et options globales.','À connecter au backend SaaS',null],
+  ['🛡️','Sécurité et journal global','Historique transversal, interventions et alertes de sécurité.','À connecter à un journal global sécurisé',null],
+  ['📈','Supervision technique','État des services, erreurs et disponibilité.','À connecter à la supervision',null],
+  ['💳','Facturation du SaaS','Paiements des abonnements et suivi des revenus de la plateforme.','À connecter au système de facturation SaaS',null]
+ ];
+ tools.forEach(([ico,title,desc,status,action])=>{
+  const card=platformNode('article','platform-tool'+(action?'':' is-planned'));
+  card.append(platformNode('div','tool-icon',ico));
+  const body=document.createElement('div');body.append(platformNode('h3','',title),platformNode('p','',desc),platformNode('span','badge '+(action?'badge-success':'badge-neutral'),status));
+  if(action){const btn=platformNode('button','btn btn-sm btn-ghost','Ouvrir');btn.type='button';btn.onclick=action;body.append(document.createTextNode(' '),btn);}
+  card.append(body);toolsGrid.append(card);
+ });
+ toolsSection.append(toolsGrid);root.append(toolsSection);
+ const note=platformNode('p','',"Important : les fonctions marquées « À connecter » nécessitent des tables, des règles d'accès et des opérations serveur dédiées. Elles ne sont pas simulées dans cette interface.");
+ note.style.cssText='font-size:11px;color:var(--muted);margin:0';root.append(note);
+ page.append(root);
+}
+async function openHotelWorkspace(hotelId, destination){
+ if(!canCreateHotel()||!availableHotels.some(h=>h.id===hotelId)){toast('Accès hôtel non autorisé','danger');return;}
+ const select=document.getElementById('activeHotel');
+ const old=db.hotelId;
+ if(hotelId===old){platformWorkspaceHotelId=hotelId;showPage(destination||'reservations');return;}
+ if(select)select.disabled=true;
+ try{
+  await queueCloudSync();
+  if(window.hotelSyncPending||recoveryBlocked)throw new Error('Terminez ou récupérez la sauvegarde avant de changer d’hôtel.');
+  cloudReady=false;db.hotelId=hotelId;localStorage.setItem('soonre-hotel:'+db.currentUser.id,hotelId);
+  await loadCloudState();
+  platformWorkspaceHotelId=hotelId;
+  showPage(destination||'reservations');
+  toast('Espace hôtel ouvert. Votre identité Super Administrateur est conservée.');
+ }catch(error){
+  db.hotelId=old;
+  localStorage.setItem('soonre-hotel:'+db.currentUser.id,old);
+  if(select)select.value=old;
+  toast(error.message,'danger');
+ }finally{if(select)select.disabled=false;}
+}
+function returnToPlatformDashboard(){
+ if(!canCreateHotel())return;
+ showPage('dashboard');
+}
+const originalPlatformShowPage=showPage;
+showPage=function(name){
+ if(name==='dashboard'&&canCreateHotel()){
+  originalPlatformShowPage(name);
+  renderPlatformDashboard();
+  document.getElementById('platformReturnButton')?.remove();
+  document.getElementById('pageTitle').textContent='Super Administrateur';
+  document.getElementById('pageBreadcrumb').textContent='Pilotage global de Hotel Soonré';
+  return;
+ }
+ originalPlatformShowPage(name);
+ if(canCreateHotel()&&name!=='dashboard'){
+  let back=document.getElementById('platformReturnButton');
+  if(!back){
+   back=platformNode('button','btn btn-sm btn-ghost','← Tableau de bord Super Administrateur');
+   back.id='platformReturnButton';back.type='button';back.onclick=returnToPlatformDashboard;
+   document.querySelector('.topbar-right')?.prepend(back);
+  }
+  const hotel=availableHotels.find(h=>h.id===db.hotelId);
+  document.getElementById('pageBreadcrumb').textContent=(hotel?.nom||'Espace hôtel')+' · Intervention Super Administrateur';
+ }else document.getElementById('platformReturnButton')?.remove();
+};
+const originalPlatformMountHotelSelector=mountHotelSelector;
+mountHotelSelector=function(hotels,selected){
+ originalPlatformMountHotelSelector(hotels,selected);
+ if(canCreateHotel())availableHotels=hotels.map(h=>({id:h.id,nom:h.nom})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+};
