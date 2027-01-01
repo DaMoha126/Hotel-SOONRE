@@ -6954,3 +6954,9 @@ mountHotelSelector=function(hotels,selected){
  originalPlatformMountHotelSelector(hotels,selected);
  if(canCreateHotel())availableHotels=hotels.map(h=>({id:h.id,nom:h.nom})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
 };
+
+const originalHotelDashboardRenderer=renderDashboard;
+renderDashboard=function(){
+ if(canCreateHotel()){updateSyncStatus();renderPlatformDashboard();return;}
+ return originalHotelDashboardRenderer();
+};
