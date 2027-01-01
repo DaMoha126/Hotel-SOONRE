@@ -17,7 +17,9 @@ const copy=roleCopy[role]||['VOTRE HÔTEL · AUJOURD’HUI','Chaque séjour comp
 const eyebrow=document.createElement('div');eyebrow.className='workspace-eyebrow';eyebrow.textContent=manager?'PILOTAGE DE VOTRE ÉTABLISSEMENT · AUJOURD’HUI':copy[0];
 const title=document.createElement('h2');title.append(document.createTextNode(manager?'Pilotez votre établissement.':copy[1]),document.createElement('br'),document.createTextNode(manager?'Gardez toute votre activité sous contrôle.':copy[2]));
 const activity=document.createElement('p');activity.id='workspaceActivity';
-const call=document.createElement('button');call.className='btn workspace-hero-button';call.textContent=manager?'Voir les opérations du jour ↗':'Organiser les arrivées ↗';call.onclick=()=>openArrivals(new Date().toISOString().slice(0,10),'confirmee');
+const call=document.createElement('button');call.className='btn workspace-hero-button';
+call.textContent=manager?'Voir les opérations du jour ↗':role==='Ménage'?'Ouvrir le suivi du ménage ↗':role==='Maintenance'?'Voir les chambres à traiter ↗':role==='Accueil / Réception'?'Voir les arrivées du jour ↗':'Organiser les arrivées ↗';
+call.onclick=()=>{if(role==='Ménage'||role==='Maintenance')showPage('chambres');else openArrivals(new Date().toISOString().slice(0,10),'confirmee');};
 intro.append(eyebrow,title,activity,call);
 const orbit=document.createElement('div');orbit.className='workspace-orbit';const ring=document.createElement('div');ring.className='workspace-ring';ring.setAttribute('role','img');const value=document.createElement('strong');value.id='workspaceOccupancy';const caption=document.createElement('span');caption.textContent='d’occupation';ring.append(value,caption);orbit.append(ring);for(const [cls,label]of [['key','⌁'],['sun','✳'],['dot','◌']]){const b=document.createElement('span');b.className='workspace-orbit-bubble '+cls;b.textContent=label;b.setAttribute('aria-hidden','true');orbit.append(b);}
 hero.append(intro,orbit);
