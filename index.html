@@ -651,6 +651,7 @@ textarea.form-control{min-height:80px;resize:vertical}
     </form>
     <button type="button" class="btn btn-ghost" onclick="openForgotPassword()">Mot de passe oublié ?</button>
     <div class="login-info">Connectez-vous avec le compte créé par votre administrateur.</div>
+    <a href="client.html" class="btn btn-ghost" style="width:100%;margin-top:10px">Espace client — rechercher un hôtel</a>
   </div>
 </div>
 
@@ -889,6 +890,19 @@ textarea.form-control{min-height:80px;resize:vertical}
                 <tbody id="resaTable"></tbody>
               </table>
             </div>
+          </div>
+          <div class="card" id="onlineRequestsPanel" style="margin-top:18px">
+            <div class="card-header">
+              <h3>Demandes de réservation en ligne <span id="onlineRequestsCount" style="color:var(--muted);font-size:12px"></span></h3>
+              <button class="btn btn-sm btn-ghost" onclick="refreshCustomerBookingRequests(true)">Actualiser</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Reçue le</th><th>Client</th><th>Contact</th><th>Chambre souhaitée</th><th>Dates & voyageurs</th><th>Estimation</th><th>Statut</th><th>Actions</th></tr></thead>
+                <tbody id="onlineRequestsTable"><tr><td colspan="8" class="empty">Les demandes apparaîtront ici.</td></tr></tbody>
+              </table>
+            </div>
+            <p style="font-size:12px;color:var(--muted);margin-top:10px">Les demandes en ligne ne sont pas des réservations confirmées. Vérifiez les disponibilités et créez le séjour dans le planning avant de confirmer au client.</p>
           </div>
         </div>
 
@@ -2517,6 +2531,8 @@ textarea.form-control{min-height:80px;resize:vertical}
 <script src="messagerie.js?v=24"></script>
 <script src="staff-alerts.js?v=24"></script>
 <script src="personnel-operations.js?v=1"></script>
+<script src="hotel-public-settings.js?v=1"></script>
+<script src="customer-requests-admin.js?v=1"></script>
 
 </body>
 </html>
