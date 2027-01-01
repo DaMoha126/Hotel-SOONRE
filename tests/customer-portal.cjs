@@ -3,7 +3,7 @@ const root=path.resolve(__dirname,'..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
 const html=read('client.html'),index=read('index.html'),portal=read('client.js');
 const migration=read('supabase/migrations/20270101070300_customer_booking_portal.sql');
-const conversion=read('supabase/migrations/20270101071000_convert_customer_booking_requests.sql');
+const conversion=read('supabase/migrations/20270101113452_complete_customer_booking_conversion.sql');
 const settings=read('hotel-public-settings.js'),inbox=read('customer-requests-admin.js');
 assert(html.includes('id="authForm"')&&html.includes('id="signupFields"'),'Customer login and registration forms exist');
 assert(html.includes('id="hotelList"')&&html.includes('id="bookingPanel"')&&html.includes('id="requestList"'),'Customer discovery, booking and request panels exist');
