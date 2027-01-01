@@ -467,6 +467,7 @@ async function renderSaasUsageNotice(){
   };
   addWarning('Chambres',Number(usage.rooms_count || 0),usage.room_limit);
   addWarning('Comptes actifs',Number(usage.active_users_count || 0),usage.user_limit);
+  addWarning('Bâtiments',Number(usage.buildings_count || 0),usage.building_limit);
   let card = document.getElementById('saasUsageNotice');
   if(!warnings.length){card?.remove();return;}
   if(!card){card=document.createElement('div');card.id='saasUsageNotice';card.className='card';}
@@ -887,7 +888,7 @@ function renderRooms(){
   const selectedBuilding = blockFilter?.value||'';
   if(blockFilter){
     const current=selectedBuilding;
-    blockFilter.innerHTML='<option value="">Tous bâtiments</option>'+(db.batiments||[]).map(b=>`<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
+    blockFilter.innerHTML='<option value="">Tous bâtiments</option>'+(db.batiments||[]).filter(b=>b.is_active!==false).map(b=>`<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
     blockFilter.value=current;
   }
   let list = db.chambres.filter(c=>{
@@ -937,7 +938,7 @@ function refreshRoomFloorOptions(selectedId=''){
 }
 function openRoomModal(id){
   const r = id ? db.chambres.find(x=>x.id===id) : null;
-  const buildings=db.batiments||[];
+  const buildings=(db.batiments||[]).filter(b=>b.is_active!==false || (r&&b.id===r.buildingId));
   if(!buildings.length){toast('Créez d’abord un bâtiment et au moins un étage.','warning');openStructureManager();return;}
   const selectedBuilding=r?.buildingId||buildings[0].id;
   const availableFloors=db.etages.filter(f=>f.building_id===selectedBuilding);
@@ -1098,6 +1099,7 @@ async function renameBuilding(id){
 }
 async function toggleBuilding(id){
   const b=db.batiments.find(x=>x.id===id);if(!b)return;
+  if(b.is_active&&db.chambres.some(r=>r.buildingId===id)){toast('Déplacez d’abord les chambres de ce bâtiment avant de le désactiver.','warning');return;}
   const {data,error}=await sb.from('hotel_buildings').update({is_active:!b.is_active,updated_at:new Date().toISOString()}).eq('id',id).eq('hotel_id',db.hotelId).select('*').single();
   if(error){toast('Modification impossible : '+error.message,'danger');return;}
   b.is_active=data.is_active;persistLocal();openStructureManager();renderRooms();
@@ -6794,7 +6796,7 @@ async function loadCloudState({preserveLocalModules=true}={}){
   db[key]=tables[i].map(fromDb);
   for(const row of tables[i])baselineVersions.set(table+':'+row.id,row.version);
  });
- db.batiments=buildings.filter(x=>x.is_active!==false).map(x=>({...x}));
+ db.batiments=buildings.map(x=>({...x}));
  db.etages=floors.map(x=>({...x}));
  for(const name of MODULES)if(moduleAccessible(name)&&cached[name]!==undefined)db[name]=cached[name];
  for(const row of modules){if(MODULES.includes(row.name)&&moduleAccessible(row.name)){db[row.name]=row.data;baselineVersions.set('app_collections:'+row.id,row.version);}}
