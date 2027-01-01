@@ -784,7 +784,7 @@ begin
   result:=jsonb_build_object('facture_id',invoice_id,'created',true,'total',total_amount);
  end if;
  insert into private.hotel_financial_operations values(p_operation,r.hotel_id,'billing',p_id,request,result,now());return result;
-end $function$
+end $function$;
 
 
 
