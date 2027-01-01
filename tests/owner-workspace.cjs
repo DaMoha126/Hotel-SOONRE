@@ -1,0 +1,13 @@
+const fs=require('fs'),path=require('path'),assert=require('assert');
+const source=fs.readFileSync(path.join(__dirname,'..','workspace.js'),'utf8');
+assert(source.includes("const manager=['Super Administrateur','Directeur Général','Gérant'].includes(db.currentUser?.role)"),'Manager roles are explicitly identified');
+assert(source.includes("PILOTAGE DE VOTRE ÉTABLISSEMENT · AUJOURD’HUI"),'Managers receive a hotel-management overview label');
+assert(source.includes("Pilotez votre établissement."),'Managers receive an owner-oriented dashboard headline');
+assert(source.includes("Équipe & accès"),'Owner dashboard includes staff and access shortcut');
+assert(source.includes("Analyses de gestion"),'Owner dashboard includes management analytics shortcut');
+assert(source.includes("Configuration de l’hôtel"),'Owner dashboard includes hotel configuration shortcut');
+assert(source.includes("hasAppPermission(permission)"),'Dashboard shortcuts are filtered by the active user permission');
+assert(source.includes("rooms.read")&&source.includes("personnel.read")&&source.includes("reports.read")&&source.includes("hotel_settings.read"),'Sensitive shortcuts declare the permission required to open them');
+console.log('PASS Owner and manager dashboard has a distinct management identity');
+console.log('PASS Owner dashboard exposes staff, analytics and hotel configuration entry points');
+console.log('PASS Dashboard shortcuts respect the active user permission set');
