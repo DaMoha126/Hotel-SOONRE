@@ -16,7 +16,7 @@ const result=await dom.window.eval(`(()=>{
  document.getElementById('ptDate').value='2027-01-01';pointerTous();const pending=db.pointages.find(item=>item.personnelId==='e2');check(!!pending&&pending.arrivee===''&&pending.note==='À pointer','Bulk preparation creates an unconfirmed attendance line, never a false arrival');
  renderPointage();check(document.getElementById('pointageActive').textContent==='2'&&document.getElementById('pointageArrivees').textContent==='1'&&document.getElementById('pointageAttente').textContent==='1','Attendance KPIs distinguish active staff, arrivals and pending records');
  db.permanences=[{id:'pm',jour:'VENDREDI',shift:'jour',personnelId:'e2'}];deleteEmp('e2');check(db.personnel.some(item=>item.id==='e2'&&!item.actif)&&db.pointages.some(item=>item.personnelId==='e2')&&db.permanences.length===0,'Employee deactivation preserves attendance history and clears active recurring assignments');
- db.currentUser.role='Accueil / Réception';document.getElementById('ptEmp').value='e1';document.getElementById('ptAr').value='09:00';savePointage({preventDefault(){}},'');check(db.pointages.length===2,'Read-only hotel roles cannot create attendance records');
+ db.currentUser.role='Accueil / Réception';document.getElementById('ptDate').value='2027-01-02';document.getElementById('ptDt').value='2027-01-02';document.getElementById('ptEmp').value='e1';document.getElementById('ptAr').value='09:00';savePointage({preventDefault(){}},'');check(db.pointages.length===2,'Read-only hotel roles cannot create attendance records');
  return result;
 })()`);
 console.log(result.map(name=>'PASS '+name).join('\\n'));assert.deepEqual(errors,[]);dom.window.close();})().catch(error=>{console.error(error);process.exit(1)});
