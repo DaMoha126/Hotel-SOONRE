@@ -1061,10 +1061,11 @@
       sb.from('platform_settings').select('*').order('key'),
       sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id,before_row,after_row').order('event_at', {ascending:false}).limit(100),
       sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config'),
-      sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name')
+      sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name'),
+      sb.from('saas_payment_records').select('*').order('created_at', {ascending:false}).limit(500)
     ]);
     if (generation !== renderGeneration || !isSuperAdmin()) return;
-    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions'];
+    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions','paiements'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
     if (results[0].error || results[1].error || results[8].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
@@ -1075,7 +1076,7 @@
       hotels: results[0].data || [], profiles: results[1].data || [],
       plans: results[2].data || [], subscriptions: results[3].data || [],
       modules: results[4].data || [], settings: results[5].data || [],
-      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || []
+      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || [], paymentRecords: results[9].data || []
     };
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
