@@ -34,7 +34,7 @@ async function onSignedIn(user){
  show($('authPanel'),false);show($('accountPanel'),true);
  $('customerEmail').textContent=user.email||'';
  $('customerGreeting').textContent=(user.user_metadata?.full_name||user.email?.split('@')[0]||'Client').split(' ')[0];
- await loadAccount();await loadHotels();await loadRequests();
+ try{await loadAccount();}catch(error){show($('profilePanel'),true);notice('profileMessage',errorText(error),'error');}await loadHotels();await loadRequests();
 }
 async function loadAccount(){
  const {data,error}=await supabase.from('hotel_customer_accounts').select('user_id,full_name,phone').eq('user_id',state.user.id).maybeSingle();
@@ -69,7 +69,7 @@ function renderHotels(){
  const hotels=state.hotels.filter(h=>!query||String(h.city||'').toLocaleLowerCase('fr').includes(query));
  if(!hotels.length){list.append(el('p','muted',state.hotels.length?'Aucun établissement ne correspond à cette ville.':'Aucun établissement n’est encore publié. Les hôtels apparaîtront ici après activation de leur fiche publique.'));return;}
  hotels.forEach(hotel=>{
-  const card=el('article','hotel'),cover=el('div','hotel-cover');if(hotel.cover_image_url)cover.style.backgroundImage='url("'+hotel.cover_image_url.replace(/["\\]/g,'')+'")';
+  const card=el('article','hotel'),cover=el('div','hotel-cover');if(hotel.cover_image_url){try{const imageUrl=new URL(hotel.cover_image_url);if(imageUrl.protocol==='https:')cover.style.backgroundImage='linear-gradient(0deg,rgba(16,40,58,.15),rgba(16,40,58,.15)),url("'+imageUrl.href.replace(/["\\]/g,'')+'")';}catch{}}
   const body=el('div','hotel-body');body.append(el('h3','',hotel.public_name),el('div','city',[hotel.city,hotel.address].filter(Boolean).join(' · ')),el('p','',hotel.description||'Découvrez cet établissement et ses chambres.'));
   if(hotel.phone)body.append(el('p','muted','Téléphone : '+hotel.phone));
   const button=el('button','btn '+(hotel.booking_enabled?'primary':'ghost'),hotel.booking_enabled?'Voir les disponibilités':'Consulter la fiche');
