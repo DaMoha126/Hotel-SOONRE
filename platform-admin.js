@@ -633,6 +633,48 @@
     await renderPlatformDashboard();
   }
 
+  function paymentModal(paymentId) {
+    const record = (platformData.paymentRecords || []).find((item) => item.id === paymentId) || null;
+    const hotelOptions = (platformData.hotels || []).map((hotel) =>
+      '<option value="' + esc(hotel.id) + '"' + (hotel.id === record?.hotel_id ? ' selected' : '') + '>' + esc(hotel.nom) + '</option>'
+    ).join('');
+    const subOptions = ['<option value="">Aucun abonnement associé</option>'].concat(
+      (platformData.subscriptions || []).map((sub) => {
+        const hotel = (platformData.hotels || []).find((item) => item.id === sub.hotel_id);
+        return '<option value="' + esc(sub.id) + '"' + (sub.id === record?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(statusLabel(sub.status)) + '</option>';
+      })
+    ).join('');
+    const labels = {pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'};
+    const methods = {manual:'Saisie manuelle',cash:'Espèces',bank_transfer:'Virement',mobile_money:'Mobile money',card:'Carte (saisie)',other:'Autre'};
+    const body = '<form id="platformPaymentForm">' +
+      '<div class="form-group"><label>Hôtel</label><select id="platformPaymentHotel" class="form-control" required>' + hotelOptions + '</select></div>' +
+      '<div class="form-group"><label>Abonnement associé</label><select id="platformPaymentSubscription" class="form-control">' + subOptions + '</select></div>' +
+      '<div class="platform-modal-grid"><div class="form-group"><label>Montant</label><input id="platformPaymentAmount" type="number" min="0.01" step="0.01" class="form-control" required value="' + esc(record?.amount ?? '') + '"></div>' +
+      '<div class="form-group"><label>Devise</label><select id="platformPaymentCurrency" class="form-control"><option value="XOF">FCFA (XOF)</option><option value="EUR">EUR</option><option value="USD">USD</option></select></div>' +
+      '<div class="form-group"><label>Statut</label><select id="platformPaymentStatus" class="form-control">' + Object.keys(labels).map((key) => '<option value="' + key + '"' + (key === (record?.status || 'pending') ? ' selected' : '') + '>' + labels[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Mode déclaré</label><select id="platformPaymentMethod" class="form-control">' + Object.keys(methods).map((key) => '<option value="' + key + '"' + (key === (record?.payment_method || 'manual') ? ' selected' : '') + '>' + methods[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Échéance</label><input id="platformPaymentDue" type="date" class="form-control" value="' + esc(record?.due_at || '') + '"></div>' +
+      '<div class="form-group"><label>Date du règlement confirmé</label><input id="platformPaymentPaidAt" type="date" class="form-control" value="' + esc(record?.paid_at ? record.paid_at.slice(0,10) : '') + '"></div></div>' +
+      '<div class="form-group"><label>Référence / reçu</label><input id="platformPaymentReference" maxlength="160" class="form-control" value="' + esc(record?.reference || '') + '"></div>' +
+      '<div class="form-group"><label>Notes administratives</label><textarea id="platformPaymentNotes" class="form-control" rows="3">' + esc(record?.notes || '') + '</textarea></div></form>';
+    openModal(record ? 'Modifier un paiement' : 'Enregistrer un paiement confirmé', body, '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformPaymentSave">Enregistrer</button>');
+    $('platformPaymentCurrency').value = record?.currency || 'XOF';
+    $('platformPaymentSave').addEventListener('click', async () => {
+      const amount = Number($('platformPaymentAmount').value);
+      const status = $('platformPaymentStatus').value;
+      const paidDate = $('platformPaymentPaidAt').value;
+      if (!$('platformPaymentHotel').value || !Number.isFinite(amount) || amount <= 0) { notify('Choisis un hôtel et un montant strictement positif.', 'warning'); return; }
+      if (status === 'paid' && !paidDate) { notify('Indique la date du règlement avant de le marquer comme payé.', 'warning'); return; }
+      const payload = {hotel_id:$('platformPaymentHotel').value,subscription_id:$('platformPaymentSubscription').value || null,amount,currency:$('platformPaymentCurrency').value,status,payment_method:$('platformPaymentMethod').value,reference:$('platformPaymentReference').value.trim(),due_at:$('platformPaymentDue').value || null,paid_at:status === 'paid' ? new Date(paidDate + 'T12:00:00Z').toISOString() : null,notes:$('platformPaymentNotes').value.trim(),updated_by:db.currentUser?.id || null};
+      if (record) payload.id = record.id; else payload.created_by = db.currentUser?.id || null;
+      const button = $('platformPaymentSave'); button.disabled = true;
+      const {error} = await sb.from('saas_payment_records').upsert(payload);
+      button.disabled = false;
+      if (error) { notify('Enregistrement impossible : ' + error.message, 'danger'); return; }
+      closeModal(); notify('Historique de paiement mis à jour.', 'success'); await renderPlatformDashboard();
+    });
+  }
+
   function subscriptionModal(hotelId) {
     const hotel = (availableHotels || []).find((item) => item.id === hotelId);
     const sub = (platformData.subscriptions || []).find((item) => item.hotel_id === hotelId) || null;
@@ -760,7 +802,7 @@
     openModal('Détail de l’événement #' + esc(event.id), body, '<button class="btn btn-primary" onclick="closeModal()">Fermer</button>');
   }
 
-  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
+  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],paymentRecords:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
 
   function buildPlatformHtml(data) {
     const hotelById = Object.fromEntries(data.hotels.map((hotel) => [hotel.id, hotel]));
