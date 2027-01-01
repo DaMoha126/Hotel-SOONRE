@@ -309,6 +309,42 @@
     });
   }
 
+  async function resetPlatformUser(userId) {
+    const { data: user, error } = await sb.from('profiles')
+      .select('id,nom,role,email').eq('id', userId).single();
+    if (error || !user || !canManageProfile(user)) {
+      notify('Tu ne peux pas réinitialiser ce compte.', 'warning');
+      return;
+    }
+    const body = '<form id="platformResetPasswordForm">' +
+      '<p>Définis un nouveau mot de passe pour <strong>' + esc(user.nom) + '</strong>.</p>' +
+      '<div class="form-group"><label>Nouveau mot de passe (12 caractères minimum)</label>' +
+      '<input id="platformResetPassword" type="password" class="form-control" minlength="12" maxlength="128" required autocomplete="new-password"></div>' +
+      '</form>';
+    openModal('Réinitialiser le mot de passe', body,
+      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformResetPasswordSave">Enregistrer</button>');
+    $('platformResetPasswordSave').addEventListener('click', async () => {
+      const password = $('platformResetPassword').value;
+      if (password.length < 12 || password.length > 128) {
+        notify('Le mot de passe doit contenir entre 12 et 128 caractères.', 'warning');
+        return;
+      }
+      const button = $('platformResetPasswordSave');
+      button.disabled = true;
+      const { data, error: resetError } = await sb.functions.invoke('reset-password', {
+        body: { userId: user.id, newPassword: password }
+      });
+      button.disabled = false;
+      if (resetError || !data?.ok) {
+        notify('Réinitialisation impossible : ' + (data?.error || resetError?.message || 'erreur inconnue'), 'danger');
+        return;
+      }
+      closeModal();
+      notify('Mot de passe réinitialisé.', 'success');
+      await renderPlatformDashboard();
+    });
+  }
+
   function planModal(planId) {
     const plan = (platformData.plans || []).find((item) => item.id === planId) || null;
     const body = '<form id="platformPlanForm">' +
@@ -680,10 +716,7 @@
         case 'hotel-subscription': subscriptionModal(id); break;
         case 'user-create': createUserModal(); break;
         case 'user-edit': editPlatformUser(id); break;
-        case 'user-reset':
-          if (typeof reinitialiserMotDePasse === 'function') reinitialiserMotDePasse(id);
-          else notify('La réinitialisation n’est pas disponible dans cette version.', 'warning');
-          break;
+        case 'user-reset': resetPlatformUser(id); break;
         case 'plan-create': planModal(null); break;
         case 'plan-edit': planModal(id); break;
         case 'plan-delete': deletePlan(id); break;

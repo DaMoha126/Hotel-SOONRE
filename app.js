@@ -1975,7 +1975,7 @@ function reinitialiserMotDePasse(userId, nom='cet utilisateur'){
   openModal('Réinitialiser le mot de passe',`
     <p>Nouveau mot de passe pour <strong>${escapeHtml(nom)}</strong> :</p>
     <form id="rpForm" onsubmit="confirmerReinitialisation(event,'${escapeInline(userId)}')">
-      <div class="form-group"><input type="password" class="form-control" id="rpNouveau" required minlength="8" placeholder="8 caractères minimum" autofocus></div>
+      <div class="form-group"><input type="password" class="form-control" id="rpNouveau" required minlength="12" placeholder="12 caractères minimum" autofocus></div>
     </form>
   `,`<button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
      <button class="btn btn-primary" onclick="document.getElementById('rpForm').requestSubmit()">Réinitialiser</button>`);
@@ -1983,7 +1983,7 @@ function reinitialiserMotDePasse(userId, nom='cet utilisateur'){
 async function confirmerReinitialisation(e, userId){
   e.preventDefault();
   const nouveau = document.getElementById('rpNouveau').value;
-  if(nouveau.length<8){ toast('8 caractères minimum','warning'); return; }
+  if(nouveau.length<12){ toast('12 caractères minimum','warning'); return; }
   const { error } = await sb.functions.invoke('reset-password', { body:{ userId, newPassword: nouveau } });
   if(error){ toast('Erreur : '+(error.message||'réinitialisation impossible'),'danger'); return; }
   closeModal();
