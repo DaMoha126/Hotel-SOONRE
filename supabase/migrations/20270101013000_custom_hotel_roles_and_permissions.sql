@@ -165,6 +165,12 @@ BEGIN
   IF p_name='magasins' AND action_name<>'read' THEN
     RETURN private.has_permission('shops.catalog.manage');
   END IF;
+  IF p_name='evenements' AND action_name<>'read' THEN
+    RETURN private.has_permission('events.manage');
+  END IF;
+  IF p_name='locationsMagasin' AND action_name<>'read' THEN
+    RETURN private.has_permission('shops.manage');
+  END IF;
   IF p_name IN ('personnel','pointages','permanences') THEN
     IF action_name='read' THEN RETURN private.has_permission('personnel.read'); END IF;
     RETURN private.has_permission('personnel.manage');
@@ -455,7 +461,11 @@ BEGIN
     RAISE EXCEPTION 'Chambre indisponible : propreté à vérifier' USING errcode='23514';
   END IF;
   UPDATE public.reservations SET statut=p_statut WHERE id=r.id AND hotel_id=r.hotel_id RETURNING * INTO r;
-  SELECT * INTO c FROM public.chambres WHERE id=r.chambre_id AND hotel_id=r.hotel_id;
+  IF p_statut='checkin' THEN
+    UPDATE public.chambres ch SET statut='occupee' WHERE ch.id=c.id AND ch.hotel_id=c.hotel_id RETURNING * INTO c;
+  ELSE
+    SELECT ch.* INTO c FROM public.chambres ch WHERE ch.id=c.id AND ch.hotel_id=r.hotel_id;
+  END IF;
   RETURN jsonb_build_object('reservation_id',r.id,'statut',r.statut,'version',r.version,'chambre_id',c.id,'etat_menage',c.etat_menage,'chambre_version',c.version,'already_applied',false);
 END;
 $$;
@@ -576,3 +586,192 @@ REVOKE ALL ON FUNCTION private.update_profile_role(uuid,text,uuid,boolean) FROM 
 GRANT EXECUTE ON FUNCTION private.save_hotel_role(uuid,uuid,text,text,text,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.delete_hotel_role(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.update_profile_role(uuid,text,uuid,boolean) TO authenticated;
+
+
+-- Preserve the original transactional workflows while replacing legacy role gates.
+CREATE OR REPLACE FUNCTION private.attacher_commande_sejour(p_commande text, p_reservation text, p_version bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare c public.commandes%rowtype;r public.reservations%rowtype;role_name text:=private.mon_role();
+begin
+ if auth.uid() is null or not private.has_permission('restaurant.update') then raise exception 'Accès refusé' using errcode='42501';end if;
+ select * into r from public.reservations where id=p_reservation and (private.is_super_admin() or hotel_id=private.mon_hotel_id());
+ if not found then raise exception 'Séjour inaccessible' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('hotel-finance:'||r.hotel_id::text,0));
+ select * into r from public.reservations where id=p_reservation for update;
+ select * into c from public.commandes where id=p_commande and hotel_id=r.hotel_id for update;
+ if not found then raise exception 'Commande inaccessible' using errcode='42501';end if;
+ if c.ref_resa=r.id then return jsonb_build_object('commande_id',c.id,'ref_resa',c.ref_resa,'version',c.version,'already_applied',true);end if;
+ if p_version is null or c.version<>p_version then raise exception 'Commande modifiée : actualisez' using errcode='40001';end if;
+ if r.statut='annulee' or c.statut in ('annulee','paye') or c.paye<>0 or c.facture_sejour_id is not null then raise exception 'Rattachement refusé : séjour annulé ou commande déjà encaissée/facturée' using errcode='23514';end if;
+ if c.type_service is distinct from 'room_service' or c.chambre_id is distinct from r.chambre_id then raise exception 'Choisissez une commande de cette chambre et confirmez son séjour' using errcode='23514';end if;
+ update public.commandes set ref_resa=r.id where id=c.id returning * into c;
+ return jsonb_build_object('commande_id',c.id,'ref_resa',c.ref_resa,'version',c.version);
+end $function$
+
+
+CREATE OR REPLACE FUNCTION private.encaisser_commande(p_id text, p_paiements jsonb, p_operation uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare c public.commandes; s text; r text; payment jsonb; amount numeric; collected numeric:=0; i integer:=0; saved jsonb;
+begin
+ r:=private.mon_role();
+ if auth.uid() is null or not private.has_permission('restaurant.collect') then raise exception 'Accès refusé' using errcode='42501';end if;
+ select hotel_id::text into s from public.commandes where id=p_id and (private.is_super_admin() or hotel_id=private.mon_hotel_id());
+ if s is null then raise exception 'Commande inaccessible' using errcode='42501';end if;
+ perform pg_advisory_xact_lock(hashtextextended('hotel-finance:'||s,0));
+ select * into c from public.commandes where id=p_id for update;
+ if c.facture_sejour_id is not null then raise exception 'Commande déjà facturée : encaissez la facture de séjour' using errcode='23514';end if;
+ if c.id is null or (not private.is_super_admin() and c.hotel_id is distinct from private.mon_hotel_id()) then raise exception 'Commande inaccessible' using errcode='42501';end if;
+ if p_operation is not null and c.statut='paye' and c.paye=c.total and c.metadata->'paiements'=p_paiements and c.metadata->>'payment_operation'=p_operation::text then return jsonb_build_object('ok',true,'duplicate',true);end if;
+ if c.statut in ('annulee','paye') or c.total<=c.paye or p_operation is null or jsonb_typeof(p_paiements) is distinct from 'array' or jsonb_array_length(p_paiements) not between 1 and 8 then raise exception 'Paiement invalide' using errcode='23514';end if;
+ for payment in select value from jsonb_array_elements(p_paiements) loop
+  amount:=(payment->>'montant')::numeric;
+  if amount is null or amount<=0 or amount::text in ('NaN','Infinity','-Infinity') or round(amount,2)<>amount or coalesce(payment->>'mode','') not in ('espece','mobile','virement','carte') then raise exception 'Mode ou montant invalide' using errcode='23514';end if;
+  collected:=collected+amount;
+ end loop;
+ if collected<>c.total-c.paye then raise exception 'La répartition doit correspondre exactement au solde dû' using errcode='23514';end if;
+ select id into s from public.sessions_caisse where hotel_id=c.hotel_id and statut='ouverte' for update;
+ if s is null then raise exception 'Ouvrez la caisse avant d’encaisser' using errcode='23514';end if;
+ for payment in select value from jsonb_array_elements(p_paiements) loop
+  i:=i+1;
+  insert into public.caisse(id,hotel_id,date,ref,description,type,mode,montant,session_id)
+  values('RPAY-'||p_operation::text||'-'||i,c.hotel_id,current_date,c.id,'Encaissement restaurant '||coalesce(c.numero,c.id),'entree',payment->>'mode',(payment->>'montant')::numeric,s);
+ end loop;
+ update public.commandes set paye=total,statut='paye',metadata=metadata||jsonb_build_object('payment_operation',p_operation,'paiements',p_paiements,'date_paiement',now()) where id=c.id;
+ update public.app_collections a set data=(select coalesce(jsonb_agg(case when e->>'commandeId'=c.id then (e-'commandeId')||'{"statut":"libre"}'::jsonb else e end),'[]'::jsonb) from jsonb_array_elements(a.data) e)
+ where a.hotel_id=c.hotel_id and a.name='tablesResto' and jsonb_typeof(a.data)='array' and exists(select 1 from jsonb_array_elements(a.data) e where e->>'commandeId'=c.id);
+ return jsonb_build_object('ok',true);
+end $function$
+
+
+CREATE OR REPLACE FUNCTION private.encaisser_facture_reparti(p_id text, p_paiements jsonb, p_operation uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare f public.factures%rowtype;op private.hotel_financial_operations%rowtype;src public.facture_sources%rowtype;
+ role_name text:=private.mon_role();payment jsonb;normalized jsonb:='[]';amount numeric;collected numeric:=0;remaining numeric;delta numeric;cash_session text;idx integer:=0;result jsonb;
+begin
+ if auth.uid() is null or not private.has_permission('invoices.collect') then raise exception 'Accès refusé' using errcode='42501';end if;
+ select * into f from public.factures where id=p_id and (private.is_super_admin() or hotel_id=private.mon_hotel_id());
+ if not found then raise exception 'Facture inaccessible' using errcode='42501';end if;
+ if p_operation is null or jsonb_typeof(p_paiements) is distinct from 'array' or jsonb_array_length(p_paiements) not between 1 and 8 then raise exception 'Répartition invalide' using errcode='23514';end if;
+ for payment in select value from jsonb_array_elements(p_paiements) loop
+  if jsonb_typeof(payment) is distinct from 'object' or payment-array['mode','montant']<>'{}'::jsonb then raise exception 'Paiement invalide' using errcode='23514';end if;
+  amount:=(payment->>'montant')::numeric;
+  if amount is null or amount<=0 or amount::text in ('NaN','Infinity','-Infinity') or round(amount,2)<>amount or coalesce(payment->>'mode','') not in ('espece','mobile','carte','virement') then raise exception 'Mode ou montant invalide' using errcode='23514';end if;
+  collected:=collected+amount;normalized:=normalized||jsonb_build_array(jsonb_build_object('mode',payment->>'mode','montant',amount));
+ end loop;
+ perform pg_advisory_xact_lock(hashtextextended('hotel-finance:'||f.hotel_id::text,0));
+ select * into op from private.hotel_financial_operations where operation=p_operation;
+ if found then
+  if op.hotel_id<>f.hotel_id or op.kind<>'payment' or op.document_id<>p_id or op.payload<>normalized then raise exception 'Identifiant d’opération déjà utilisé pour un autre paiement' using errcode='23514';end if;return op.result;
+ end if;
+ -- Compatibility with cash receipts created before split-payment migration.
+ if exists(select 1 from public.caisse where id='PAY-'||p_operation::text and hotel_id=f.hotel_id and ref=p_id and montant=collected and jsonb_array_length(normalized)=1 and normalized->0->>'mode'='espece') then return jsonb_build_object('ok',true,'duplicate',true);end if;
+ select * into f from public.factures where id=p_id for update;
+ if collected>f.total-f.paye then raise exception 'Montant supérieur au solde dû' using errcode='23514';end if;
+ select id into cash_session from public.sessions_caisse where hotel_id=f.hotel_id and statut='ouverte' for update;
+ if cash_session is null then raise exception 'Ouvrez la caisse avant d’encaisser' using errcode='23514';end if;
+ perform private.ensure_invoice_sources(f.id);
+ remaining:=collected;
+ for src in select * from public.facture_sources where hotel_id=f.hotel_id and facture_id=f.id order by case when source_type='reservation' then 0 else 1 end,source_id for update loop
+  delta:=least(remaining,src.montant-src.paye);remaining:=remaining-delta;
+  if delta>0 then
+   update public.facture_sources set paye=paye+delta where hotel_id=src.hotel_id and source_type=src.source_type and source_id=src.source_id;
+   if src.source_type='reservation' then update public.reservations set paye=paye+delta where id=src.source_id and hotel_id=src.hotel_id;
+   else update public.commandes set paye=paye+delta,statut=case when paye+delta=total then 'paye' else statut end where id=src.source_id and hotel_id=src.hotel_id;end if;
+  end if;
+ end loop;
+ if exists(select 1 from public.facture_sources where facture_id=f.id) and remaining<>0 then raise exception 'Sources de facture incohérentes' using errcode='23514';end if;
+ update public.factures set paye=paye+collected,statut=case when paye+collected=total then 'paye' else 'partiel' end where id=f.id;
+ for payment in select value from jsonb_array_elements(normalized) loop
+  idx:=idx+1;insert into public.caisse(id,hotel_id,date,ref,description,type,mode,montant,session_id)
+  values('PAY-'||p_operation::text||'-'||idx,f.hotel_id,current_date,f.id,'Encaissement facture '||coalesce(f.numero,f.id),'entree',payment->>'mode',(payment->>'montant')::numeric,cash_session);
+ end loop;
+ result:=jsonb_build_object('ok',true,'operation',p_operation,'montant',collected,'duplicate',false);
+ insert into private.hotel_financial_operations values(p_operation,f.hotel_id,'payment',f.id,normalized,result,now());return result;
+end $function$
+
+
+CREATE OR REPLACE FUNCTION private.facturer_reservation(p_id text, p_tva numeric)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r public.reservations; f public.factures; role_name text; invoice_id text; ht numeric;
+begin
+ role_name:=private.mon_role();
+ if auth.uid() is null or not private.has_permission('invoices.create') then raise exception 'Accès refusé' using errcode='42501';end if;
+ select * into r from public.reservations where id=p_id and (private.is_super_admin() or hotel_id=private.mon_hotel_id()) for update;
+ if r.id is null or (not private.is_super_admin() and r.hotel_id is distinct from private.mon_hotel_id()) then raise exception 'Réservation inaccessible' using errcode='42501';end if;
+ select * into f from public.factures where hotel_id=r.hotel_id and ref_resa=r.id limit 1;
+ if f.id is not null then return f.id;end if;
+ if r.statut='annulee' or p_tva is null or p_tva<0 or p_tva>100 or p_tva::text in ('NaN','Infinity','-Infinity') then raise exception 'Réservation ou taux TVA invalide' using errcode='23514';end if;
+ invoice_id:='FAC-RES-'||r.id;ht:=round(r.montant/(1+p_tva/100),2);
+ insert into public.factures(id,hotel_id,numero,date,client_id,type,lignes,total_ht,tva,total,paye,statut,ref_resa)
+ values(invoice_id,r.hotel_id,invoice_id,current_date,r.client_id,'Hébergement',jsonb_build_array(jsonb_build_object('designation','Séjour '||coalesce(r.ref,r.id)||' du '||r.arrivee||' au '||r.depart,'qte',1,'pu',r.montant,'total',r.montant)),ht,r.montant-ht,r.montant,r.paye,case when r.paye=r.montant then 'paye' when r.paye>0 then 'partiel' else 'impaye' end,r.id);
+ return invoice_id;
+end $function$
+
+
+CREATE OR REPLACE FUNCTION private.facturer_sejour_complet(p_id text, p_tva numeric, p_operation uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r public.reservations%rowtype;c public.commandes%rowtype;old_f public.factures%rowtype;op private.hotel_financial_operations%rowtype;
+ role_name text:=private.mon_role();invoice_id text;lines jsonb:='[]';total_amount numeric:=0;paid_amount numeric:=0;ht numeric;include_room boolean;result jsonb;request jsonb;
+begin
+ if auth.uid() is null or not private.has_permission('invoices.create') then raise exception 'Accès refusé' using errcode='42501';end if;
+ select * into r from public.reservations where id=p_id and (private.is_super_admin() or hotel_id=private.mon_hotel_id());
+ if not found then raise exception 'Séjour inaccessible' using errcode='42501';end if;
+ if p_operation is null or p_tva is null or p_tva<0 or p_tva>100 or p_tva::text in ('NaN','Infinity','-Infinity') then raise exception 'Opération ou TVA invalide' using errcode='23514';end if;
+ perform pg_advisory_xact_lock(hashtextextended('hotel-finance:'||r.hotel_id::text,0));
+ request:=jsonb_build_object('reservation',p_id,'tva',p_tva);
+ select * into op from private.hotel_financial_operations where operation=p_operation;
+ if found then
+  if op.hotel_id<>r.hotel_id or op.kind<>'billing' or op.payload<>request then raise exception 'Identifiant d’opération déjà utilisé' using errcode='23514';end if;
+  return op.result;
+ end if;
+ select * into r from public.reservations where id=p_id for update;
+ if r.statut='annulee' then raise exception 'Séjour annulé' using errcode='23514';end if;
+ for old_f in select * from public.factures where hotel_id=r.hotel_id and ref_resa=r.id order by id for update loop perform private.ensure_invoice_sources(old_f.id);end loop;
+ include_room:=not exists(select 1 from public.facture_sources where hotel_id=r.hotel_id and source_type='reservation' and source_id=r.id);
+ invoice_id:='FAC-SEJ-'||p_operation::text;
+ if include_room then
+  total_amount:=r.montant;paid_amount:=r.paye;
+  lines:=lines||jsonb_build_array(jsonb_build_object('designation','Hébergement — séjour '||coalesce(r.ref,r.id),'qte',1,'pu',r.montant,'total',r.montant));
+ end if;
+ for c in select * from public.commandes where hotel_id=r.hotel_id and ref_resa=r.id and facture_sejour_id is null and statut<>'annulee' order by id for update loop
+  if c.paye<>0 then raise exception 'Une consommation rattachée a déjà été encaissée' using errcode='23514';end if;
+  total_amount:=total_amount+c.total;
+  lines:=lines||jsonb_build_array(jsonb_build_object('designation','Restaurant — '||coalesce(c.numero,c.id),'qte',1,'pu',c.total,'total',c.total));
+ end loop;
+ if jsonb_array_length(lines)=0 then
+  select id into invoice_id from public.factures where hotel_id=r.hotel_id and ref_resa=r.id order by date desc,id desc limit 1;
+  result:=jsonb_build_object('facture_id',invoice_id,'created',false);
+ else
+  ht:=round(total_amount/(1+p_tva/100),2);
+  insert into public.factures(id,hotel_id,numero,date,client_id,type,lignes,total_ht,tva,total,paye,statut,ref_resa,metadata)
+  values(invoice_id,r.hotel_id,invoice_id,current_date,r.client_id,'Séjour',lines,ht,total_amount-ht,total_amount,paid_amount,case when paid_amount=total_amount then 'paye' when paid_amount>0 then 'partiel' else 'impaye' end,r.id,jsonb_build_object('sejour_complet',true,'tvaPct',p_tva));
+  if include_room then insert into public.facture_sources values(r.hotel_id,invoice_id,'reservation',r.id,r.montant,r.paye);end if;
+  for c in select * from public.commandes where hotel_id=r.hotel_id and ref_resa=r.id and facture_sejour_id is null and statut<>'annulee' order by id for update loop
+   insert into public.facture_sources values(r.hotel_id,invoice_id,'commande',c.id,c.total,c.paye);
+   update public.commandes set facture_sejour_id=invoice_id where id=c.id;
+  end loop;
+  result:=jsonb_build_object('facture_id',invoice_id,'created',true,'total',total_amount);
+ end if;
+ insert into private.hotel_financial_operations values(p_operation,r.hotel_id,'billing',p_id,request,result,now());return result;
+end $function$
+
