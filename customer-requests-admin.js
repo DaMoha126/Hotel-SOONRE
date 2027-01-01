@@ -19,9 +19,11 @@ function renderRows(rows){
   if(canUpdate&&['pending','contacted'].includes(request.status)){
    const contact=node('button','Marquer contactée');contact.type='button';contact.className='btn btn-sm btn-ghost';contact.addEventListener('click',()=>review(request,'contacted'));
    const reject=node('button','Refuser');reject.type='button';reject.className='btn btn-sm btn-danger';reject.addEventListener('click',()=>review(request,'rejected'));
-   const convert=node('button','Confirmer & attribuer une chambre');convert.type='button';convert.className='btn btn-sm btn-primary';convert.addEventListener('click',()=>openConversion(request));\n   actions.append(contact,reject,convert);
+   const convert=node('button','Confirmer & attribuer une chambre');convert.type='button';convert.className='btn btn-sm btn-primary';convert.addEventListener('click',()=>openConversion(request));
+   actions.append(contact,reject,convert);
   }else actions.textContent=request.manager_note||'—';
-  if(request.reservation_reference){const ref=node('small','Séjour : '+request.reservation_reference);ref.style.cssText='display:block;color:var(--success,#18785c);margin-top:4px';actions.append(ref);}\n  tr.append(actions);body.append(tr);
+  if(request.reservation_reference){const ref=node('small','Séjour : '+request.reservation_reference);ref.style.cssText='display:block;color:var(--success,#18785c);margin-top:4px';actions.append(ref);}
+  tr.append(actions);body.append(tr);
   if(request.message){const extra=node('tr'),cell=node('td','Message du client : '+request.message);cell.colSpan=8;cell.style.cssText='color:var(--muted);font-size:12px;background:var(--cream)';extra.append(cell);body.append(extra);}
   if(request.manager_note&&canUpdate){const extra=node('tr'),cell=node('td','Note interne : '+request.manager_note);cell.colSpan=8;cell.style.cssText='color:var(--muted);font-size:12px';extra.append(cell);body.append(extra);}
  });
