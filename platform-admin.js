@@ -641,7 +641,7 @@
     const subOptions = ['<option value="">Aucun abonnement associé</option>'].concat(
       (platformData.subscriptions || []).map((sub) => {
         const hotel = (platformData.hotels || []).find((item) => item.id === sub.hotel_id);
-        return '<option value="' + esc(sub.id) + '"' + (sub.id === record?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(statusLabel(sub.status)) + '</option>';
+        return '<option value="' + esc(sub.id) + '"' + (sub.id === record?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(sub.status) + '</option>';
       })
     ).join('');
     const labels = {pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'};
