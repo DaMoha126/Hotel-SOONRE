@@ -35,7 +35,7 @@ AS $$
         'restaurant.read','restaurant.create','restaurant.update','restaurant.delete','restaurant.collect',
         'menu.read','menu.create','menu.update','menu.delete',
         'expenses.read','expenses.create','expenses.update','expenses.delete',
-        'invoices.read','invoices.create','invoices.update','invoices.delete','invoices.collect',
+        'invoices.read','invoices.create','invoices.update','invoices.delete','invoices.collect','billing_docs.read','billing_docs.create','billing_docs.update','billing_docs.delete',
         'cash.read','cash.create','cash.update','cash.delete','cash_sessions.read','cash_sessions.create','cash_sessions.update','cash_sessions.delete',
         'stock.read','stock.create','stock.update','stock.delete',
         'stock_movements.read','stock_movements.create','stock_movements.update','stock_movements.delete',
@@ -51,8 +51,8 @@ AS $$
         'rooms.read','rooms.update','rooms.status.update',
         'clients.read','clients.create','clients.update',
         'restaurant.read','restaurant.create','restaurant.update','restaurant.collect',
-        'menu.read','expenses.read',
-        'invoices.read','invoices.create','invoices.update','invoices.collect',
+        'menu.read','expenses.read','hotel_settings.read',
+        'invoices.read','invoices.create','invoices.update','invoices.collect','billing_docs.read','billing_docs.create','billing_docs.update','billing_docs.delete',
         'cash.read','cash_sessions.read','stock.read','stock_movements.read',
         'messaging.read','messaging.send','events.read','events.manage','shops.read','shops.manage'
       ]
@@ -139,8 +139,8 @@ BEGIN
     WHEN 'categoriesMenu' THEN 'menu'
     WHEN 'salles' THEN 'events'
     WHEN 'evenements' THEN 'events'
-    WHEN 'proformas' THEN 'invoices'
-    WHEN 'devis' THEN 'invoices'
+    WHEN 'proformas' THEN 'billing_docs'
+    WHEN 'devis' THEN 'billing_docs'
     WHEN 'personnel' THEN 'personnel'
     WHEN 'magasins' THEN 'shops'
     WHEN 'locationsMagasin' THEN 'shops'
@@ -321,7 +321,7 @@ DECLARE saved_id uuid; existing public.hotel_roles%rowtype; allowed text[]:=ARRA
 'hotel_settings.read','hotel_settings.update','personnel.read','personnel.manage',
 'shops.read','shops.manage','shops.catalog.manage','events.read','events.manage','events.salles.manage','menu.catalog.manage','payroll.read','payroll.manage',
 'backup.manage','housekeeping.update','accounting.read','accounting.manage','reports.read',
-'finance.direct_payment_update'];
+'finance.direct_payment_update','billing_docs.read','billing_docs.create','billing_docs.update','billing_docs.delete'];
 BEGIN
   IF NOT private.is_super_admin() THEN RAISE EXCEPTION 'Réservé au Super Administrateur' USING errcode='42501'; END IF;
   IF p_hotel_id IS NULL OR NOT EXISTS(SELECT 1 FROM public.hotels WHERE id=p_hotel_id)
