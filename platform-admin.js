@@ -330,6 +330,77 @@
     });
   }
 
+  function roleModal(roleId, defaultHotelId) {
+    const role = roleId ? platformData.hotelRoles.find((item) => item.id === roleId) : null;
+    if (roleId && !role) return;
+    const hotelId = role?.hotel_id || defaultHotelId || platformData.hotels[0]?.id || '';
+    const baseRole = role?.base_role || 'Gérant';
+    const template = platformData.hotelRoles.find((item) => item.hotel_id === hotelId && item.is_system && item.base_role === baseRole);
+    const permissions = role?.permissions || template?.permissions || {};
+    const hotelOptions = platformData.hotels.map((hotel) => '<option value="' + esc(hotel.id) + '"' +
+      (hotel.id === hotelId ? ' selected' : '') + '>' + esc(hotel.nom) + '</option>').join('');
+    const baseOptions = HOTEL_BASE_ROLES.map((name) => '<option value="' + esc(name) + '"' +
+      (name === baseRole ? ' selected' : '') + '>' + esc(name) + '</option>').join('');
+    const permissionHtml = ROLE_PERMISSION_GROUPS.map(([group,items]) =>
+      '<section class="platform-permission-group"><h4>' + esc(group) + '</h4><div class="platform-check-grid">' +
+      items.map(([key,label]) => '<label class="platform-check"><input type="checkbox" data-role-permission="' + esc(key) + '"' +
+        (permissions[key] === true ? ' checked' : '') + '> <span>' + esc(label) + '</span></label>').join('') +
+      '</div></section>').join('');
+    const body = '<form id="platformRoleForm">' +
+      '<div class="platform-modal-grid"><div class="form-group"><label>Hôtel</label><select id="platformRoleHotel" class="form-control"' + (role ? ' disabled' : '') + '>' + hotelOptions + '</select></div>' +
+      '<div class="form-group"><label>Profil de départ</label><select id="platformRoleBase" class="form-control"' + (role?.is_system ? ' disabled' : '') + '>' + baseOptions + '</select></div>' +
+      '<div class="form-group"><label>Nom du rôle</label><input id="platformRoleName" class="form-control" maxlength="80" required value="' + esc(role?.name || '') + '"' + (role?.is_system ? ' disabled' : '') + '></div>' +
+      '<div class="form-group"><label>Description</label><input id="platformRoleDescription" class="form-control" maxlength="500" value="' + esc(role?.description || '') + '"></div></div>' +
+      '<div class="platform-permission-head"><strong>Autorisations détaillées</strong><span>Chaque case active une permission côté serveur.</span></div>' +
+      '<div id="platformRolePermissionGroups">' + permissionHtml + '</div></form>';
+    openModal(role ? (role.is_system ? 'Personnaliser le rôle prédéfini' : 'Modifier le rôle') : 'Créer un rôle personnalisé', body,
+      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformRoleSave">Enregistrer les permissions</button>');
+    const applyTemplate = () => {
+      const selectedHotel = $('platformRoleHotel').value;
+      const selectedBase = $('platformRoleBase').value;
+      const found = platformData.hotelRoles.find((item) => item.hotel_id === selectedHotel && item.is_system && item.base_role === selectedBase);
+      $('platformRolePermissionGroups').querySelectorAll('[data-role-permission]').forEach((input) => {
+        input.checked = found?.permissions?.[input.dataset.rolePermission] === true;
+      });
+    };
+    if (!role) {
+      $('platformRoleHotel').addEventListener('change', applyTemplate);
+      $('platformRoleBase').addEventListener('change', applyTemplate);
+    }
+    $('platformRoleSave').addEventListener('click', async () => {
+      const button = $('platformRoleSave');
+      const hotel_id = $('platformRoleHotel').value;
+      const p_name = $('platformRoleName').value.trim();
+      const p_base_role = $('platformRoleBase').value;
+      const p_description = $('platformRoleDescription').value.trim();
+      if (!hotel_id || p_name.length < 2) { notify('Renseigne le nom et l’hôtel du rôle.','warning'); return; }
+      const p_permissions = {};
+      $('platformRolePermissionGroups').querySelectorAll('[data-role-permission]').forEach((input) => {
+        p_permissions[input.dataset.rolePermission] = input.checked;
+      });
+      button.disabled = true;
+      const { error } = await callServerRPC('save_hotel_role', {
+        p_role_id: role?.id || null, p_hotel_id: hotel_id, p_name: role?.is_system ? role.name : p_name,
+        p_description, p_base_role: role?.is_system ? role.base_role : p_base_role, p_permissions
+      });
+      button.disabled = false;
+      if (error) { notify('Enregistrement du rôle impossible : ' + error.message,'danger'); return; }
+      closeModal();
+      notify('Rôle et autorisations enregistrés.','success');
+      await renderPlatformDashboard();
+    });
+  }
+
+  async function deletePlatformRole(roleId) {
+    const role = platformData.hotelRoles.find((item) => item.id === roleId);
+    if (!role || role.is_system) return;
+    if (!confirm('Supprimer le rôle « ' + role.name + ' » ? Cette action est impossible tant qu’il est attribué à un utilisateur.')) return;
+    const { error } = await callServerRPC('delete_hotel_role',{p_role_id:roleId});
+    if (error) { notify('Suppression impossible : ' + error.message,'danger'); return; }
+    notify('Rôle supprimé.','success');
+    await renderPlatformDashboard();
+  }
+
   function createUserModal() {
     const hotelOptions = (availableHotels || []).map((hotel) =>
       '<option value="' + esc(hotel.id) + '"' + (hotel.id === db.hotelId ? ' selected' : '') + '>' +
