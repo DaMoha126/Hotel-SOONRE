@@ -1,7 +1,7 @@
 /* Hotel SOONRE — validated HR and attendance operations. */
 (function(){
 'use strict';
-const canManage=()=>!!(window.db?.currentUser&&typeof window.hasAppPermission==='function'&&window.hasAppPermission('personnel.manage'));
+const canManage=()=>!!(db?.currentUser&&typeof hasAppPermission==='function'&&window.hasAppPermission('personnel.manage'));
 const notify=(message,type='warning')=>{if(typeof window.toast==='function')window.toast(message,type);};
 const validDate=value=>{
  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||'')))return false;
