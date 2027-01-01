@@ -6834,11 +6834,17 @@ function platformNode(tag, className, textContent){
  if(textContent!==undefined)node.textContent=textContent;
  return node;
 }
+const platformOriginalDashboardMarkup=document.getElementById('page-dashboard')?.innerHTML||'';
 function renderPlatformDashboard(){
  if(!canCreateHotel())return;
  const page=document.getElementById('page-dashboard');
  if(!page)return;
- page.replaceChildren();
+ let hotelContent=document.getElementById('hotelDashboardContent');
+ if(!hotelContent){hotelContent=document.createElement('div');hotelContent.id='hotelDashboardContent';hotelContent.innerHTML=platformOriginalDashboardMarkup;page.replaceChildren(hotelContent);}
+ hotelContent.hidden=true;
+ let platformContent=document.getElementById('platformDashboardContent');
+ if(!platformContent){platformContent=document.createElement('div');platformContent.id='platformDashboardContent';page.append(platformContent);}
+ platformContent.hidden=false;platformContent.replaceChildren();
  const root=platformNode('div','platform-admin');
  const hero=platformNode('section','platform-hero');
  const intro=document.createElement('div');
@@ -6900,7 +6906,7 @@ function renderPlatformDashboard(){
  toolsSection.append(toolsGrid);root.append(toolsSection);
  const note=platformNode('p','',"Important : les fonctions marquées « À connecter » nécessitent des tables, des règles d'accès et des opérations serveur dédiées. Elles ne sont pas simulées dans cette interface.");
  note.style.cssText='font-size:11px;color:var(--muted);margin:0';root.append(note);
- page.append(root);
+ platformContent.append(root);
 }
 async function openHotelWorkspace(hotelId, destination){
  if(!canCreateHotel()||!availableHotels.some(h=>h.id===hotelId)){toast('Accès hôtel non autorisé','danger');return;}
@@ -6957,6 +6963,8 @@ mountHotelSelector=function(hotels,selected){
 
 const originalHotelDashboardRenderer=renderDashboard;
 renderDashboard=function(){
+ const hotelContent=document.getElementById('hotelDashboardContent');if(hotelContent)hotelContent.hidden=canCreateHotel();
+ const platformContent=document.getElementById('platformDashboardContent');if(platformContent)platformContent.hidden=!canCreateHotel();
  if(canCreateHotel()){updateSyncStatus();renderPlatformDashboard();return;}
  return originalHotelDashboardRenderer();
 };
