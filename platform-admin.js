@@ -568,6 +568,60 @@
     });
   }
 
+  function limitOverrideModal(hotelId, resourceKey) {
+    if (!['rooms','users'].includes(resourceKey)) return;
+    const hotel = (platformData.hotels || []).find((item) => item.id === hotelId);
+    const existing = (platformData.limitOverrides || []).find((item) => item.hotel_id === hotelId && item.resource_key === resourceKey);
+    const active = existing?.active && (!existing.expires_at || new Date(existing.expires_at) > new Date());
+    const usage = (platformData.usage || []).find((item) => item.hotel_id === hotelId) || {};
+    const used = resourceKey === 'rooms' ? Number(usage.rooms_count || 0) : Number(usage.active_users_count || 0);
+    const currentLimit = resourceKey === 'rooms' ? usage.room_limit : usage.user_limit;
+    const body = '<form id="platformLimitOverrideForm">' +
+      '<p class="platform-muted">Hôtel : <strong>' + esc(hotel?.nom || '—') + '</strong></p>' +
+      '<p>Ressource : <strong>' + (resourceKey === 'rooms' ? 'Chambres' : 'Comptes utilisateurs actifs') + '</strong> · Utilisation : <strong>' + used + '</strong> · Limite actuelle : <strong>' + esc(currentLimit == null ? 'Non définie / illimitée' : currentLimit) + '</strong></p>' +
+      '<div class="form-group"><label>Nouvelle limite exceptionnelle</label><input id="platformLimitValue" type="number" min="0" step="1" class="form-control" value="' + esc(active && existing.limit_value != null ? existing.limit_value : '') + '" placeholder="Vide = sans limite pendant l’exception"></div>' +
+      '<div class="form-group"><label>Motif obligatoire (5 à 500 caractères)</label><textarea id="platformLimitReason" class="form-control" rows="3" minlength="5" maxlength="500" required>' + esc(existing?.reason || '') + '</textarea></div>' +
+      '<div class="form-group"><label>Date de fin (facultative)</label><input id="platformLimitExpiry" type="datetime-local" class="form-control" value="' + esc(existing?.expires_at ? new Date(existing.expires_at).toISOString().slice(0,16) : '') + '"></div>' +
+      '<p class="platform-note">Cette exception remplace temporairement la limite de la formule. Une valeur vide signifie illimité. Chaque modification est inscrite dans le journal global.</p></form>';
+    openModal('Exception de quota · ' + (resourceKey === 'rooms' ? 'Chambres' : 'Comptes'), body,
+      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button>' +
+      (active ? '<button class="btn btn-ghost" id="platformLimitClear">Retirer l’exception</button>' : '') +
+      '<button class="btn btn-primary" id="platformLimitSave">Enregistrer l’exception</button>');
+    if (active) $('platformLimitClear').addEventListener('click', () => clearLimitOverride(hotelId, resourceKey));
+    $('platformLimitSave').addEventListener('click', async () => {
+      const rawLimit = $('platformLimitValue').value.trim();
+      const limitValue = rawLimit === '' ? null : Number(rawLimit);
+      const reason = $('platformLimitReason').value.trim();
+      const expiryValue = $('platformLimitExpiry').value;
+      if (reason.length < 5 || reason.length > 500 ||
+          (rawLimit !== '' && (!Number.isInteger(limitValue) || limitValue < 0)) ||
+          (expiryValue && !Number.isFinite(new Date(expiryValue).getTime()))) {
+        notify('Vérifie la limite, le motif et la date de fin.', 'warning'); return;
+      }
+      const payload = {
+        hotel_id: hotelId, resource_key: resourceKey, limit_value: limitValue, reason,
+        starts_at: active ? existing.starts_at : new Date().toISOString(),
+        expires_at: expiryValue ? new Date(expiryValue).toISOString() : null,
+        active: true, created_by: existing?.created_by || db.currentUser?.id || null,
+        updated_by: db.currentUser?.id || null, updated_at: new Date().toISOString()
+      };
+      const button = $('platformLimitSave'); button.disabled = true;
+      const { error } = await sb.from('saas_limit_overrides').upsert(payload, {onConflict:'hotel_id,resource_key'});
+      button.disabled = false;
+      if (error) { notify('Exception non enregistrée : ' + error.message, 'danger'); return; }
+      closeModal(); notify('Exception de quota enregistrée et journalisée.', 'success');
+      await renderPlatformDashboard();
+    });
+  }
+
+  async function clearLimitOverride(hotelId, resourceKey) {
+    if (!confirm('Retirer cette exception et rétablir la limite de la formule ?')) return;
+    const { error } = await sb.from('saas_limit_overrides').delete().eq('hotel_id', hotelId).eq('resource_key', resourceKey);
+    if (error) { notify('Retrait impossible : ' + error.message, 'danger'); return; }
+    closeModal(); notify('Exception retirée. La limite de la formule reprend effet.', 'success');
+    await renderPlatformDashboard();
+  }
+
   function planModal(planId) {
     const plan = (platformData.plans || []).find((item) => item.id === planId) || null;
     const body = '<form id="platformPlanForm">' +
@@ -842,7 +896,7 @@
     openModal('Détail de l’événement #' + esc(event.id), body, '<button class="btn btn-primary" onclick="closeModal()">Fermer</button>');
   }
 
-  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],paymentRecords:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
+  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],paymentRecords:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[],usage:[],limitOverrides:[]};
 
   function buildPlatformHtml(data) {
     const hotelById = Object.fromEntries(data.hotels.map((hotel) => [hotel.id, hotel]));
@@ -871,6 +925,35 @@
       '<button class="btn btn-ghost btn-sm" data-action="hotel-subscription" data-id="' + esc(hotel.id) + '">Abonnement</button>' +
       '</div></article>'
     ).join('') || '<p class="platform-note">Aucun hôtel accessible.</p>';
+
+    const usageByHotel = Object.fromEntries((data.usage || []).map((item) => [item.hotel_id, item]));
+    const activeOverrides = data.limitOverrides || [];
+    const quotaLabel = (used, limit, hasOverride) => {
+      if (limit == null) return hasOverride ? 'Illimité · exception active' : 'Non défini';
+      const ratio = limit > 0 ? used / limit : (used > 0 ? 1 : 0);
+      if (ratio >= 1) return 'Limite atteinte';
+      if (ratio >= 0.8) return 'Proche de la limite';
+      return 'Dans la limite';
+    };
+    const usageRows = data.hotels.map((hotel) => {
+      const usage = usageByHotel[hotel.id] || {};
+      const roomState = quotaLabel(Number(usage.rooms_count || 0), usage.room_limit, usage.room_override);
+      const userState = quotaLabel(Number(usage.active_users_count || 0), usage.user_limit, usage.user_override);
+      const warning = roomState === 'Limite atteinte' || userState === 'Limite atteinte'
+        ? 'Limite atteinte' : roomState === 'Proche de la limite' || userState === 'Proche de la limite'
+          ? 'Surveillance' : 'Normal';
+      return '<tr><td><strong>' + esc(hotel.nom) + '</strong><div class="platform-muted">' + esc(hotel.status) + '</div></td>' +
+        '<td><strong>' + Number(usage.rooms_count || 0) + '</strong> / ' + esc(usage.room_limit == null ? (usage.room_override ? '∞' : '—') : usage.room_limit) +
+        '<div class="platform-muted">' + esc(roomState) + '</div></td>' +
+        '<td><strong>' + Number(usage.active_users_count || 0) + '</strong> / ' + esc(usage.user_limit == null ? (usage.user_override ? '∞' : '—') : usage.user_limit) +
+        '<div class="platform-muted">' + esc(userState) + '</div></td>' +
+        '<td><span class="platform-muted">Non mesuré</span></td>' +
+        '<td><span class="badge ' + (warning === 'Limite atteinte' ? 'badge-danger' : warning === 'Surveillance' ? 'badge-warning' : 'badge-success') + '">' + warning + '</span></td>' +
+        '<td><div class="platform-actions">' +
+        '<button class="btn btn-ghost btn-sm" data-action="limit-override" data-hotel-id="' + esc(hotel.id) + '" data-resource="rooms">Exception chambres</button>' +
+        '<button class="btn btn-ghost btn-sm" data-action="limit-override" data-hotel-id="' + esc(hotel.id) + '" data-resource="users">Exception comptes</button>' +
+        '</div></td></tr>';
+    }).join('') || '<tr><td colspan="6">Aucun hôtel à mesurer.</td></tr>';
 
     const userRows = data.profiles.map((user) => {
       const hotel = hotelById[user.hotel_id];
@@ -973,7 +1056,7 @@
       '</section>' +
       '<nav class="platform-tabs">' +
       '<button class="active" data-platform-tab="overview">Vue générale</button><button data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
-      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button><button data-platform-tab="payments">Paiements & historique</button>' +
+      '<button data-platform-tab="usage">Consommation & limites</button><button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button><button data-platform-tab="payments">Paiements & historique</button>' +
       '<button data-platform-tab="modules">Modules</button><button data-platform-tab="settings">Paramètres globaux</button><button data-platform-tab="audit">Journal global</button>' +
       '</nav>' +
       '<section class="platform-panel" id="platform-panel-overview"><div class="platform-section-head"><div><h2>Vue générale de la plateforme</h2><p>Synthèse de l’activité, des établissements et de la configuration SaaS.</p></div><button class="btn btn-ghost btn-sm" data-platform-tab="audit">Consulter le journal complet</button></div>' +
@@ -990,6 +1073,9 @@
       '<section class="platform-panel" id="platform-panel-hotels"><div class="platform-section-head"><div><h2>Tous les hôtels</h2><p>Ouvre un espace hôtel ou modifie sa fiche et son statut.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformHotelSearch" type="search" placeholder="Rechercher un hôtel…"></div></div>' +
       '<div class="platform-hotel-grid" id="platformHotelGrid">' + hotelCards + '</div></section>' +
+      '<section class="platform-panel" id="platform-panel-usage" hidden><div class="platform-section-head"><div><h2>Consommation & limites</h2><p>Mesures réelles des chambres et des comptes actifs, alertes à 80 %, et exceptions temporaires contrôlées.</p></div></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Chambres</th><th>Comptes actifs</th><th>Bâtiments</th><th>État</th><th>Exceptions</th></tr></thead><tbody>' + usageRows + '</tbody></table></div>' +
+      '<p class="platform-note">Les quotas ne s’appliquent que lorsqu’un abonnement actif est lié à une formule publiée avec une limite définie. Les exceptions Super Administrateur sont journalisées. Le suivi des bâtiments est indisponible : Hotel Soonré ne possède pas encore de registre structuré des bâtiments. Les seuils d’alerte sont informatifs et fixés à 80 % ; ils ne modifient pas les quotas.</p></section>' +
       '<section class="platform-panel" id="platform-panel-users" hidden><div class="platform-section-head"><div><h2>Utilisateurs de la plateforme</h2><p>Comptes de tous les hôtels. Les rôles disponibles restent soumis aux permissions serveur existantes.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformUserSearch" type="search" placeholder="Nom, identifiant ou hôtel…"><button class="btn btn-primary" data-action="user-create">+ Créer un compte</button></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Utilisateur</th><th>Hôtel</th><th>Rôle</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="platformUserRows">' + userRows + '</tbody></table></div>' +
@@ -1104,10 +1190,12 @@
       sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id,before_row,after_row').order('event_at', {ascending:false}).limit(100),
       sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config'),
       sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name'),
-      sb.from('saas_payment_records').select('*').order('created_at', {ascending:false}).limit(500)
+      sb.from('saas_payment_records').select('*').order('created_at', {ascending:false}).limit(500),
+      sb.rpc('get_platform_usage'),
+      sb.from('saas_limit_overrides').select('*').order('updated_at', {ascending:false})
     ]);
     if (generation !== renderGeneration || !isSuperAdmin()) return;
-    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions','paiements'];
+    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions','paiements','consommation SaaS','exceptions de quotas'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
     if (results[0].error || results[1].error || results[8].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
@@ -1118,7 +1206,8 @@
       hotels: results[0].data || [], profiles: results[1].data || [],
       plans: results[2].data || [], subscriptions: results[3].data || [],
       modules: results[4].data || [], settings: results[5].data || [],
-      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || [], paymentRecords: results[9].data || []
+      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || [], paymentRecords: results[9].data || [],
+      usage: results[10].data || [], limitOverrides: results[11].data || []
     };
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
@@ -1153,6 +1242,8 @@
       if (!button) return;
       const id = button.dataset.id;
       switch (button.dataset.action) {
+        case 'limit-override': limitOverrideModal(button.dataset.hotelId, button.dataset.resource); break;
+        case 'limit-clear': clearLimitOverride(button.dataset.hotelId, button.dataset.resource); break;
         case 'hotel-create': openHotelModal(); break;
         case 'hotel-open': openHotelWorkspace(id); break;
         case 'hotel-config': hotelConfigModal(id); break;
