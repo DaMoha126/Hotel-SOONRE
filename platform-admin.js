@@ -129,6 +129,7 @@
       '.platform-return{border-color:#174c66!important;color:#174c66!important;font-weight:800!important}',
       '.platform-modal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}',
       '.platform-check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}',
+      '.platform-permission-group{border:1px solid #e6eaf0;border-radius:12px;padding:13px;margin:12px 0;background:#fff}.platform-permission-group h4{margin:0 0 10px;color:#26364a;font-size:12px}.platform-permission-head{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px;font-size:12px}.platform-permission-head span{color:#758397}.platform-permission-group .platform-check{background:#fbfcfd}',
       '.platform-check{display:flex;gap:8px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:9px;font-size:12px}',
       '@media(max-width:700px){.platform-hero{align-items:flex-start;flex-direction:column}.platform-modal-grid{grid-template-columns:1fr}.platform-section-head{align-items:flex-start}}'
     ].join('');
@@ -843,10 +844,11 @@
       sb.from('hotel_modules').select('*'),
       sb.from('platform_settings').select('*').order('key'),
       sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id').order('event_at', {ascending:false}).limit(100),
-      sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config')
+      sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config'),
+      sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name')
     ]);
     if (generation !== renderGeneration || !isSuperAdmin()) return;
-    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels'];
+    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
     if (results[0].error || results[1].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
@@ -857,7 +859,7 @@
       hotels: results[0].data || [], profiles: results[1].data || [],
       plans: results[2].data || [], subscriptions: results[3].data || [],
       modules: results[4].data || [], settings: results[5].data || [],
-      audit: results[6].data || [], hotelConfigs: results[7].data || []
+      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || []
     };
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
@@ -899,6 +901,9 @@
         case 'hotel-modules': modulesModal(id); break;
         case 'hotel-subscription': subscriptionModal(id); break;
         case 'user-create': createUserModal(); break;
+        case 'role-create': roleModal(null); break;
+        case 'role-edit': roleModal(id); break;
+        case 'role-delete': deletePlatformRole(id); break;
         case 'user-edit': editPlatformUser(id); break;
         case 'user-reset': resetPlatformUser(id); break;
         case 'plan-create': planModal(null); break;
