@@ -2074,23 +2074,25 @@ function canManageProfile(user){
 }
 async function editUser(id){
  if(!requireManager())return;
- const actor=db.currentUser.id;
- const {data:user,error}=await sb.from('profiles').select('id,nom,role,actif,hotel_id').eq('id',id).single();
- if(actor!==db.currentUser?.id)return;
+ const owner=db.hotelId,actor=db.currentUser.id,isPlatformAdmin=db.currentUser.role==='Super Administrateur';
+ let profileQuery=sb.from('profiles').select('id,nom,role,actif,hotel_id').eq('id',id);
+ if(!isPlatformAdmin)profileQuery=profileQuery.eq('hotel_id',owner);
+ const {data:user,error}=await profileQuery.single();
+ if(actor!==db.currentUser?.id||(!isPlatformAdmin&&owner!==db.hotelId))return;
  if(error||!user||!canManageProfile(user)){toast('Gestion de ce compte non autorisée','warning');return;}
  const roles=['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'].filter(role=>canManageProfile({id,role}));
  openModal('Modifier le compte',`<form id="editUserForm" onsubmit="saveEditedUser(event,'${escapeInline(id)}')"><div class="form-group"><label>Nom complet</label><input id="editUserName" class="form-control" maxlength="200" required value="${escapeHtml(user.nom)}"></div><div class="form-group"><label>Rôle</label><select id="editUserRole" class="form-control">${roles.map(role=>`<option ${role===user.role?'selected':''}>${escapeHtml(role)}</option>`).join('')}</select></div><label><input type="checkbox" id="editUserActive" ${user.actif?'checked':''}> Compte actif</label></form>`,`<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="document.getElementById('editUserForm').requestSubmit()">Enregistrer</button>`);
- const form=document.getElementById('editUserForm');form.dataset.targetHotelId=user.hotel_id||'';form.dataset.actorId=actor;
+ const form=document.getElementById('editUserForm');form.dataset.targetHotelId=user.hotel_id||'';form.dataset.actorId=actor;form.dataset.platformAdmin=isPlatformAdmin?'1':'0';form.dataset.openedHotelId=owner;
 }
 async function saveEditedUser(event,id){
  event.preventDefault();if(!requireManager())return;
  const form=document.getElementById('editUserForm');
  if(!form||form.dataset.submitting==='true')return;
- if(form.dataset.actorId!==db.currentUser.id){toast('Session modifiée : rouvrez le compte','warning');return;}
+ if(form.dataset.actorId!==db.currentUser.id||(form.dataset.platformAdmin!=='1'&&form.dataset.openedHotelId!==db.hotelId)){toast('Session ou hôtel modifié : rouvrez le compte','warning');return;}
  form.dataset.submitting='true';
  const {error}=await callServerRPC('modifier_utilisateur',{p_id:id,p_nom:document.getElementById('editUserName').value.trim(),p_role:document.getElementById('editUserRole').value,p_actif:document.getElementById('editUserActive').checked});
  if(form.isConnected)form.dataset.submitting='false';
- if(form.dataset.actorId!==db.currentUser?.id)return;
+ if(form.dataset.actorId!==db.currentUser?.id||(form.dataset.platformAdmin!=='1'&&form.dataset.openedHotelId!==db.hotelId))return;
  if(error){toast('Compte non modifié : '+error.message,'danger');return;}closeModal();await renderUsers();toast('Compte mis à jour');
 }
 
