@@ -443,7 +443,10 @@ async function renderSaasUsageNotice(){
   const page = document.getElementById('page-dashboard');
   if(!page || !isManager() || !sb || typeof sb.rpc !== 'function'){document.getElementById('saasUsageNotice')?.remove();return;}
   const request = ++saasUsageRequest;
-  const {data,error} = await sb.rpc('get_my_hotel_capacity');
+  let result;
+  try { result = await sb.rpc('get_my_hotel_capacity'); }
+  catch (_) { return; }
+  const {data,error} = result || {};
   if(request !== saasUsageRequest)return;
   if(error || !Array.isArray(data) || !data.length){
     document.getElementById('saasUsageNotice')?.remove();
