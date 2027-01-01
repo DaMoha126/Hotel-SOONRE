@@ -2074,23 +2074,23 @@ function canManageProfile(user){
 }
 async function editUser(id){
  if(!requireManager())return;
- const owner=db.hotelId,actor=db.currentUser.id;
- const {data:user,error}=await sb.from('profiles').select('id,nom,role,actif').eq('hotel_id',owner).eq('id',id).single();
- if(owner!==db.hotelId||actor!==db.currentUser?.id)return;
+ const actor=db.currentUser.id;
+ const {data:user,error}=await sb.from('profiles').select('id,nom,role,actif,hotel_id').eq('id',id).single();
+ if(actor!==db.currentUser?.id)return;
  if(error||!user||!canManageProfile(user)){toast('Gestion de ce compte non autorisée','warning');return;}
  const roles=['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'].filter(role=>canManageProfile({id,role}));
  openModal('Modifier le compte',`<form id="editUserForm" onsubmit="saveEditedUser(event,'${escapeInline(id)}')"><div class="form-group"><label>Nom complet</label><input id="editUserName" class="form-control" maxlength="200" required value="${escapeHtml(user.nom)}"></div><div class="form-group"><label>Rôle</label><select id="editUserRole" class="form-control">${roles.map(role=>`<option ${role===user.role?'selected':''}>${escapeHtml(role)}</option>`).join('')}</select></div><label><input type="checkbox" id="editUserActive" ${user.actif?'checked':''}> Compte actif</label></form>`,`<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="document.getElementById('editUserForm').requestSubmit()">Enregistrer</button>`);
- const form=document.getElementById('editUserForm');form.dataset.hotelId=owner;form.dataset.actorId=actor;
+ const form=document.getElementById('editUserForm');form.dataset.targetHotelId=user.hotel_id||'';form.dataset.actorId=actor;
 }
 async function saveEditedUser(event,id){
  event.preventDefault();if(!requireManager())return;
  const form=document.getElementById('editUserForm');
  if(!form||form.dataset.submitting==='true')return;
- if(form.dataset.hotelId!==db.hotelId||form.dataset.actorId!==db.currentUser.id){toast('Hôtel changé : rouvrez le compte','warning');return;}
+ if(form.dataset.actorId!==db.currentUser.id){toast('Session modifiée : rouvrez le compte','warning');return;}
  form.dataset.submitting='true';
  const {error}=await callServerRPC('modifier_utilisateur',{p_id:id,p_nom:document.getElementById('editUserName').value.trim(),p_role:document.getElementById('editUserRole').value,p_actif:document.getElementById('editUserActive').checked});
  if(form.isConnected)form.dataset.submitting='false';
- if(form.dataset.hotelId!==db.hotelId||form.dataset.actorId!==db.currentUser?.id)return;
+ if(form.dataset.actorId!==db.currentUser?.id)return;
  if(error){toast('Compte non modifié : '+error.message,'danger');return;}closeModal();await renderUsers();toast('Compte mis à jour');
 }
 
@@ -6991,10 +6991,43 @@ async function savePlatformHotel(event,hotelId){
  }catch(error){toast('Modification refusée : '+(error.message||'erreur serveur'),'danger');}
  finally{if(form.isConnected)form.dataset.busy='0';}
 }
+
+function openPlatformUserModal(){
+ if(!canCreateHotel())return;
+ const hotels=[...availableHotels].sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+ if(!hotels.length){toast('Aucun hôtel disponible','warning');return;}
+ openModal('Créer un compte hôtel',`
+  <form id="platformUserForm" onsubmit="savePlatformUser(event)">
+   <div class="form-grid">
+    <div class="form-group"><label>Identifiant *</label><input id="platformUserLogin" class="form-control" required maxlength="80"></div>
+    <div class="form-group"><label>Mot de passe temporaire *</label><input id="platformUserPassword" type="password" class="form-control" minlength="8" required autocomplete="new-password"></div>
+    <div class="form-group full"><label>Nom complet *</label><input id="platformUserName" class="form-control" required maxlength="200"></div>
+    <div class="form-group full"><label>Hôtel *</label><select id="platformUserHotel" class="form-control">${hotels.map(h=>'<option value="'+escapeInline(h.id)+'">'+escapeHtml(h.nom)+'</option>').join('')}</select></div>
+    <div class="form-group full"><label>Rôle *</label><select id="platformUserRole" class="form-control"><option>Directeur Général</option><option>Gérant</option><option>Accueil / Réception</option><option>Ménage</option><option>Maintenance</option></select></div>
+   </div>
+   <p class="text-muted">Le compte est créé par le service sécurisé de gestion des utilisateurs. Les rôles personnalisés seront disponibles après évolution du modèle de permissions.</p>
+  </form>`,
+  '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="document.getElementById(\'platformUserForm\').requestSubmit()">Créer le compte</button>');
+}
+async function savePlatformUser(event){
+ event.preventDefault();if(!canCreateHotel())return;
+ const form=document.getElementById('platformUserForm');if(!form||form.dataset.busy==='1')return;
+ const login=document.getElementById('platformUserLogin').value.trim(),password=document.getElementById('platformUserPassword').value,nom=document.getElementById('platformUserName').value.trim(),hotel_id=document.getElementById('platformUserHotel').value,role=document.getElementById('platformUserRole').value;
+ if(!login||password.length<8||!nom||!availableHotels.some(h=>h.id===hotel_id)){toast('Vérifiez les informations du compte','warning');return;}
+ form.dataset.busy='1';
+ try{
+  const {data,error}=await sb.functions.invoke('create-user',{body:{login,password,nom,role,hotel_id}});
+  if(error)throw error;
+  if(!data)throw new Error('Réponse du service incomplète.');
+  closeModal();toast('Compte créé pour '+nom);renderPlatformDashboard();
+ }catch(error){toast('Création impossible : '+(error.message||'erreur serveur'),'danger');}
+ finally{if(form.isConnected)form.dataset.busy='0';}
+}
+
 async function renderPlatformUsers(root){
  const section=document.createElement('section');
  const head=platformNode('div','platform-section-head');head.append(platformNode('h2','',"Comptes de la plateforme"));
- const refresh=platformNode('button','btn btn-sm btn-ghost','Actualiser');refresh.type='button';refresh.onclick=()=>renderPlatformDashboard();head.append(refresh);section.append(head);
+ const headActions=platformNode('div','platform-admin-bar');const add=platformNode('button','btn btn-sm btn-primary','+ Créer un compte');add.type='button';add.onclick=openPlatformUserModal;const refresh=platformNode('button','btn btn-sm btn-ghost','Actualiser');refresh.type='button';refresh.onclick=()=>renderPlatformDashboard();headActions.append(add,refresh);head.append(headActions);section.append(head);
  const tableWrap=platformNode('div','card');tableWrap.style.overflowX='auto';
  const table=document.createElement('table');table.className='data-table';
  const thead=document.createElement('thead');const hr=document.createElement('tr');
