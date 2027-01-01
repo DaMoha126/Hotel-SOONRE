@@ -138,7 +138,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  resource_key text;
+  v_resource_key text;
   old_hotel uuid;
   new_hotel uuid;
   old_counted boolean := false;
@@ -146,7 +146,7 @@ DECLARE
   configured_limit integer;
 BEGIN
   IF TG_TABLE_NAME = 'chambres' THEN
-    resource_key := 'rooms';
+    v_resource_key := 'rooms';
     IF TG_OP <> 'INSERT' THEN
       old_hotel := OLD.hotel_id;
       old_counted := OLD.hotel_id IS NOT NULL;
@@ -156,7 +156,7 @@ BEGIN
       new_counted := NEW.hotel_id IS NOT NULL;
     END IF;
   ELSIF TG_TABLE_NAME = 'profiles' THEN
-    resource_key := 'users';
+    v_resource_key := 'users';
     IF TG_OP <> 'INSERT' THEN
       old_hotel := OLD.hotel_id;
       old_counted := OLD.hotel_id IS NOT NULL AND OLD.actif IS TRUE;
@@ -172,24 +172,24 @@ BEGIN
   IF old_counted AND (NOT new_counted OR old_hotel IS DISTINCT FROM new_hotel) THEN
     UPDATE private.saas_usage_counters
     SET usage_count = greatest(usage_count - 1, 0), updated_at = now()
-    WHERE hotel_id = old_hotel AND resource_key = resource_key;
+    WHERE hotel_id = old_hotel AND resource_key = v_resource_key;
   END IF;
 
   IF new_counted AND (NOT old_counted OR old_hotel IS DISTINCT FROM new_hotel) THEN
-    configured_limit := private.get_hotel_resource_limit(new_hotel, resource_key);
+    configured_limit := private.get_hotel_resource_limit(new_hotel, v_resource_key);
     INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
-    VALUES (new_hotel, resource_key, 0)
+    VALUES (new_hotel, v_resource_key, 0)
     ON CONFLICT (hotel_id, resource_key) DO NOTHING;
 
     UPDATE private.saas_usage_counters
     SET usage_count = usage_count + 1, updated_at = now()
     WHERE hotel_id = new_hotel
-      AND resource_key = track_hotel_resource_usage.resource_key
+      AND resource_key = v_resource_key
       AND (configured_limit IS NULL OR usage_count < configured_limit);
 
     IF NOT FOUND THEN
       RAISE EXCEPTION 'SAAS_LIMIT_EXCEEDED:%:limit=%',
-        resource_key, configured_limit
+        v_resource_key, configured_limit
         USING ERRCODE = '23514',
               HINT = 'Ask the platform administrator to review the hotel plan or create an audited temporary exception.';
     END IF;
