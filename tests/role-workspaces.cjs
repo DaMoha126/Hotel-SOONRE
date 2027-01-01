@@ -1,0 +1,15 @@
+const fs=require('fs'),path=require('path'),assert=require('assert');
+const source=fs.readFileSync(path.join(__dirname,'..','workspace.js'),'utf8');
+for(const role of ['Accueil / Réception','Ménage','Maintenance'])assert(source.includes("'"+role+"'"),'Role-specific workspace missing: '+role);
+assert(source.includes('ACCUEIL & RÉCEPTION · AUJOURD’HUI'),'Reception has its own dashboard identity');
+assert(source.includes('ÉQUIPE DE MÉNAGE · AUJOURD’HUI'),'Housekeeping has its own dashboard identity');
+assert(source.includes('MAINTENANCE · AUJOURD’HUI'),'Maintenance has its own dashboard identity');
+assert(source.includes("['reservations','Réservations'")&&source.includes("['clients','Clients'"),'Reception dashboard exposes guest and reservation workflows');
+assert(source.includes("['chambres','Ménage des chambres'"),'Housekeeping dashboard exposes housekeeping workflow');
+assert(source.includes("['chambres','Chambres & disponibilité'"),'Maintenance dashboard exposes room availability workflow');
+assert(source.includes("['messagerie','Messagerie équipe'"),'Staff dashboards expose team messaging');
+assert(source.includes("const actions=manager?ownerActions:(staffActions[role]||ownerActions)"),'Staff receive role-specific shortcuts instead of the owner shortcut set');
+assert(source.includes('hasAppPermission(permission)'),'Shortcuts remain permission-filtered');
+console.log('PASS Reception, housekeeping and maintenance have distinct dashboard identities');
+console.log('PASS Each staff role receives relevant operational shortcuts');
+console.log('PASS Staff shortcuts remain filtered by effective permissions');
