@@ -633,6 +633,48 @@
     await renderPlatformDashboard();
   }
 
+  function paymentModal(paymentId) {
+    const record = (platformData.paymentRecords || []).find((item) => item.id === paymentId) || null;
+    const hotelOptions = (platformData.hotels || []).map((hotel) =>
+      '<option value="' + esc(hotel.id) + '"' + (hotel.id === record?.hotel_id ? ' selected' : '') + '>' + esc(hotel.nom) + '</option>'
+    ).join('');
+    const subOptions = ['<option value="">Aucun abonnement associé</option>'].concat(
+      (platformData.subscriptions || []).map((sub) => {
+        const hotel = (platformData.hotels || []).find((item) => item.id === sub.hotel_id);
+        return '<option value="' + esc(sub.id) + '"' + (sub.id === record?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(sub.status) + '</option>';
+      })
+    ).join('');
+    const labels = {pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'};
+    const methods = {manual:'Saisie manuelle',cash:'Espèces',bank_transfer:'Virement',mobile_money:'Mobile money',card:'Carte (saisie)',other:'Autre'};
+    const body = '<form id="platformPaymentForm">' +
+      '<div class="form-group"><label>Hôtel</label><select id="platformPaymentHotel" class="form-control" required>' + hotelOptions + '</select></div>' +
+      '<div class="form-group"><label>Abonnement associé</label><select id="platformPaymentSubscription" class="form-control">' + subOptions + '</select></div>' +
+      '<div class="platform-modal-grid"><div class="form-group"><label>Montant</label><input id="platformPaymentAmount" type="number" min="0.01" step="0.01" class="form-control" required value="' + esc(record?.amount ?? '') + '"></div>' +
+      '<div class="form-group"><label>Devise</label><select id="platformPaymentCurrency" class="form-control"><option value="XOF">FCFA (XOF)</option><option value="EUR">EUR</option><option value="USD">USD</option></select></div>' +
+      '<div class="form-group"><label>Statut</label><select id="platformPaymentStatus" class="form-control">' + Object.keys(labels).map((key) => '<option value="' + key + '"' + (key === (record?.status || 'pending') ? ' selected' : '') + '>' + labels[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Mode déclaré</label><select id="platformPaymentMethod" class="form-control">' + Object.keys(methods).map((key) => '<option value="' + key + '"' + (key === (record?.payment_method || 'manual') ? ' selected' : '') + '>' + methods[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Échéance</label><input id="platformPaymentDue" type="date" class="form-control" value="' + esc(record?.due_at || '') + '"></div>' +
+      '<div class="form-group"><label>Date du règlement confirmé</label><input id="platformPaymentPaidAt" type="date" class="form-control" value="' + esc(record?.paid_at ? record.paid_at.slice(0,10) : '') + '"></div></div>' +
+      '<div class="form-group"><label>Référence / reçu</label><input id="platformPaymentReference" maxlength="160" class="form-control" value="' + esc(record?.reference || '') + '"></div>' +
+      '<div class="form-group"><label>Notes administratives</label><textarea id="platformPaymentNotes" class="form-control" rows="3">' + esc(record?.notes || '') + '</textarea></div></form>';
+    openModal(record ? 'Modifier un paiement' : 'Enregistrer un paiement confirmé', body, '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformPaymentSave">Enregistrer</button>');
+    $('platformPaymentCurrency').value = record?.currency || 'XOF';
+    $('platformPaymentSave').addEventListener('click', async () => {
+      const amount = Number($('platformPaymentAmount').value);
+      const status = $('platformPaymentStatus').value;
+      const paidDate = $('platformPaymentPaidAt').value;
+      if (!$('platformPaymentHotel').value || !Number.isFinite(amount) || amount <= 0) { notify('Choisis un hôtel et un montant strictement positif.', 'warning'); return; }
+      if (status === 'paid' && !paidDate) { notify('Indique la date du règlement avant de le marquer comme payé.', 'warning'); return; }
+      const payload = {hotel_id:$('platformPaymentHotel').value,subscription_id:$('platformPaymentSubscription').value || null,amount,currency:$('platformPaymentCurrency').value,status,payment_method:$('platformPaymentMethod').value,reference:$('platformPaymentReference').value.trim(),due_at:$('platformPaymentDue').value || null,paid_at:status === 'paid' ? new Date(paidDate + 'T12:00:00Z').toISOString() : null,notes:$('platformPaymentNotes').value.trim(),updated_at:new Date().toISOString(),updated_by:db.currentUser?.id || null};
+      if (record) payload.id = record.id; else payload.created_by = db.currentUser?.id || null;
+      const button = $('platformPaymentSave'); button.disabled = true;
+      const {error} = await sb.from('saas_payment_records').upsert(payload);
+      button.disabled = false;
+      if (error) { notify('Enregistrement impossible : ' + error.message, 'danger'); return; }
+      closeModal(); notify('Historique de paiement mis à jour.', 'success'); await renderPlatformDashboard();
+    });
+  }
+
   function subscriptionModal(hotelId) {
     const hotel = (availableHotels || []).find((item) => item.id === hotelId);
     const sub = (platformData.subscriptions || []).find((item) => item.hotel_id === hotelId) || null;
@@ -760,7 +802,7 @@
     openModal('Détail de l’événement #' + esc(event.id), body, '<button class="btn btn-primary" onclick="closeModal()">Fermer</button>');
   }
 
-  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
+  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],paymentRecords:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
 
   function buildPlatformHtml(data) {
     const hotelById = Object.fromEntries(data.hotels.map((hotel) => [hotel.id, hotel]));
@@ -823,6 +865,17 @@
       '<button class="btn btn-ghost btn-sm" data-action="plan-delete" data-id="' + esc(plan.id) + '">Supprimer</button></div></article>'
     ).join('') || '<p class="platform-note">Aucune formule créée. Ajoute tes formules et tarifs quand ils seront définis.</p>';
 
+    const paymentStatusLabel = (status) => ({pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'}[status] || status);
+    const paymentMethodLabel = (method) => ({manual:'Saisie manuelle',cash:'Espèces',bank_transfer:'Virement',mobile_money:'Mobile money',card:'Carte (saisie)',other:'Autre'}[method] || method);
+    const paymentRows = (data.paymentRecords || []).map((record) => {
+      const hotel = hotelById[record.hotel_id];
+      const tone = record.status === 'paid' ? 'badge-success' : (record.status === 'pending' ? 'badge-warning' : 'badge-neutral');
+      return '<tr><td>' + dateLabel(record.created_at) + '</td><td><strong>' + esc(hotel?.nom || 'Hôtel supprimé') + '</strong></td>' +
+        '<td>' + esc(money(record.amount, record.currency)) + '</td><td><span class="badge ' + tone + '">' + esc(paymentStatusLabel(record.status)) + '</span></td>' +
+        '<td>' + esc(paymentMethodLabel(record.payment_method)) + '</td><td>' + dateLabel(record.paid_at || record.due_at) + '</td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-action="payment-edit" data-id="' + esc(record.id) + '">Détails / modifier</button></td></tr>';
+    }).join('') || '<tr><td colspan="7">Aucun paiement enregistré.</td></tr>';
+
     const subscriptionRows = data.hotels.map((hotel) => {
       const sub = data.subscriptions.find((item) => item.hotel_id === hotel.id);
       const plan = sub ? planById[sub.plan_id] : null;
@@ -878,7 +931,7 @@
       '</section>' +
       '<nav class="platform-tabs">' +
       '<button class="active" data-platform-tab="overview">Vue générale</button><button data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
-      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button>' +
+      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button><button data-platform-tab="payments">Paiements & historique</button>' +
       '<button data-platform-tab="modules">Modules</button><button data-platform-tab="settings">Paramètres globaux</button><button data-platform-tab="audit">Journal global</button>' +
       '</nav>' +
       '<section class="platform-panel" id="platform-panel-overview"><div class="platform-section-head"><div><h2>Vue générale de la plateforme</h2><p>Synthèse de l’activité, des établissements et de la configuration SaaS.</p></div><button class="btn btn-ghost btn-sm" data-platform-tab="audit">Consulter le journal complet</button></div>' +
@@ -907,6 +960,9 @@
       '<section class="platform-panel" id="platform-panel-subscriptions" hidden><div class="platform-section-head"><div><h2>Abonnements des hôtels</h2><p>Attribue une formule et gère le statut administratif de chaque abonnement.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Formule</th><th>Statut</th><th>Fin de période</th><th>Actions</th></tr></thead><tbody>' + subscriptionRows + '</tbody></table></div>' +
       '<p class="platform-note">Le statut d’abonnement est conservé séparément du statut opérationnel de l’hôtel. La suspension d’accès se fait depuis la fiche de l’hôtel.</p></section>' +
+      '<section class="platform-panel" id="platform-panel-payments" hidden><div class="platform-section-head"><div><h2>Paiements & historique financier</h2><p>Enregistre les règlements confirmés en dehors de la plateforme et conserve leur historique.</p></div><button class="btn btn-primary" data-action="payment-create">+ Enregistrer un paiement</button></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Enregistré le</th><th>Hôtel</th><th>Montant</th><th>Statut</th><th>Mode déclaré</th><th>Date règlement / échéance</th><th>Actions</th></tr></thead><tbody>' + paymentRows + '</tbody></table></div>' +
+      '<p class="platform-note">Registre administratif uniquement : aucun paiement n’est déclenché, vérifié automatiquement ou encaissé par Hotel Soonré. Un statut « Payé » signifie que le règlement a été confirmé et saisi manuellement par un Super Administrateur.</p></section>' +
       '<section class="platform-panel" id="platform-panel-modules" hidden><div class="platform-section-head"><div><h2>Modules par hôtel</h2><p>Active ou désactive les espaces fonctionnels de chaque établissement.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Modules activés</th><th>Actions</th></tr></thead><tbody>' + moduleRows + '</tbody></table></div></section>' +
       '<section class="platform-panel" id="platform-panel-settings" hidden><div class="platform-section-head"><div><h2>Paramètres globaux</h2><p>Registre de paramètres de la plateforme, modifiable par le Super Administrateur.</p></div><button class="btn btn-primary" data-action="setting-create">+ Ajouter un paramètre</button></div>' +
@@ -940,6 +996,7 @@
         <nav class="pc-nav">
           <button data-pc-tab="plans"><span>◇</span> Formules SaaS</button>
           <button data-pc-tab="subscriptions"><span>◷</span> Abonnements</button>
+          <button data-pc-tab="payments"><span>▤</span> Paiements & historique</button>
           <button data-pc-tab="modules"><span>▤</span> Modules & fonctionnalités</button>
         </nav>
         <div class="pc-nav-label">CONFIGURATION</div>
@@ -1004,10 +1061,11 @@
       sb.from('platform_settings').select('*').order('key'),
       sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id,before_row,after_row').order('event_at', {ascending:false}).limit(100),
       sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config'),
-      sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name')
+      sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name'),
+      sb.from('saas_payment_records').select('*').order('created_at', {ascending:false}).limit(500)
     ]);
     if (generation !== renderGeneration || !isSuperAdmin()) return;
-    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions'];
+    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions','paiements'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
     if (results[0].error || results[1].error || results[8].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
@@ -1018,7 +1076,7 @@
       hotels: results[0].data || [], profiles: results[1].data || [],
       plans: results[2].data || [], subscriptions: results[3].data || [],
       modules: results[4].data || [], settings: results[5].data || [],
-      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || []
+      audit: results[6].data || [], hotelConfigs: results[7].data || [], hotelRoles: results[8].data || [], paymentRecords: results[9].data || []
     };
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
@@ -1065,6 +1123,8 @@
         case 'role-delete': deletePlatformRole(id); break;
         case 'user-edit': editPlatformUser(id); break;
         case 'user-reset': resetPlatformUser(id); break;
+        case 'payment-create': paymentModal(null); break;
+        case 'payment-edit': paymentModal(id); break;
         case 'plan-create': planModal(null); break;
         case 'plan-edit': planModal(id); break;
         case 'plan-delete': deletePlan(id); break;
