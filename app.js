@@ -128,7 +128,14 @@ async function chargerSessionUtilisateur(userId, loginTape){
     const selected=hotels.find(h=>h.id===localStorage.getItem('soonre-hotel:'+profile.id))||hotels.find(h=>h.id===profile.hotel_id)||hotels[0];db.hotelId=selected.id;
     setTimeout(()=>mountHotelSelector(hotels,selected.id),0);
   }
-  db.currentUser = { id:profile.id, login:loginTape||profile.nom, nom:profile.nom, role:profile.role, actif:profile.actif };
+  let assignedRole=null;
+  if(profile.custom_role_id){
+    const {data:roleData,error:roleError}=await sb.from('hotel_roles').select('id,name,permissions,base_role').eq('id',profile.custom_role_id).maybeSingle();
+    if(roleError||!roleData)return false;
+    assignedRole=roleData;
+  }
+  db.currentUser = { id:profile.id, login:loginTape||profile.nom, nom:profile.nom, role:profile.role, actif:profile.actif,
+    customRoleId:profile.custom_role_id||null, customRoleName:assignedRole?.name||null, permissions:assignedRole?.permissions||null };
   return true;
 }
 
@@ -138,23 +145,46 @@ async function chargerDonneesCoeur(){ return loadCloudState(); }
 // Ré-écrit entièrement les 4 tables à partir de l'état actuel de db.* (upsert = crée ou met à jour)
 async function syncCoeurVersSupabase(){ return queueCloudSync(); }
 
+// Autorisations de navigation : la source d'autorité reste Supabase/RLS.
+function hasAppPermission(permission){
+  const user=db.currentUser;
+  if(!user||!permission)return false;
+  if(user.role==='Super Administrateur')return true;
+  if(user.permissions&&typeof user.permissions==='object')return user.permissions[permission]===true;
+  if(['Directeur Général','Gérant'].includes(user.role))return true;
+  const reception=new Set([
+    'dashboard.view','bookings.read','bookings.create','bookings.update','bookings.checkin',
+    'rooms.read','rooms.update','rooms.status.update','clients.read','clients.create','clients.update',
+    'restaurant.read','restaurant.create','restaurant.update','restaurant.collect','menu.read','expenses.read',
+    'hotel_settings.read','invoices.read','invoices.create','invoices.update','invoices.collect',
+    'billing_docs.read','billing_docs.create','billing_docs.update','billing_docs.delete',
+    'cash.read','cash_sessions.read','stock.read','stock_movements.read',
+    'messaging.read','messaging.send','events.read','events.manage','shops.read','shops.manage'
+  ]);
+  if(user.role==='Accueil / Réception')return reception.has(permission);
+  if(user.role==='Ménage')return new Set(['dashboard.view','rooms.read','rooms.update','rooms.status.update','housekeeping.update','messaging.read','messaging.send']).has(permission);
+  if(user.role==='Maintenance')return new Set(['dashboard.view','rooms.read','rooms.update','rooms.status.update','messaging.read','messaging.send']).has(permission);
+  return false;
+}
+
 // Cache la partie du menu (et de Paramètres) que certains rôles ne doivent pas voir
 function filtrerMenuParRole(){
-  const role = db.currentUser?.role;
+  const pagePermissions={
+    dashboard:'dashboard.view',messagerie:'messaging.read',analyses:'reports.read',
+    reservations:'bookings.read',chambres:'rooms.read',clients:'clients.read',
+    restauration:'restaurant.read',salles:'events.read',magasins:'shops.read',
+    stock:'stock.read',factures:'invoices.read',caisse:'cash.read',
+    depenses:'expenses.read',comptabilite:'accounting.read',personnel:'personnel.read',
+    pointage:'personnel.read',paie:'payroll.read',rapports:'reports.read',
+    audit:'audit.read',parametres:'hotel_settings.read'
+  };
+  document.querySelectorAll('.nav-item').forEach(item=>{
+    const permission=pagePermissions[item.dataset.page];
+    item.style.display=!permission||hasAppPermission(permission)?'':'none';
+  });
+  const ongletUsers=document.querySelector('[data-partab="users"]');
+  if(ongletUsers)ongletUsers.style.display=hasAppPermission('users.read')?'':'none';
 
-  document.querySelectorAll('.nav-item').forEach(item=>{ item.style.display=''; });
-  const rolesRestreints = ['Ménage','Maintenance'];
-  if(rolesRestreints.includes(role)){
-    document.querySelectorAll('.nav-item').forEach(item=>{
-      if(item.dataset.page !== 'chambres') item.style.display = 'none';
-    });
-    return;
-  }
-
-  // Seuls direction et gérance gèrent les comptes utilisateurs
-  const rolesGestionComptes = ['Directeur Général','Gérant','Super Administrateur'];
-  const ongletUsers = document.querySelector('[data-partab="users"]');
-  if(ongletUsers) ongletUsers.style.display = rolesGestionComptes.includes(role) ? '' : 'none';
 }
 
 // ============ STORE ============
@@ -312,11 +342,11 @@ function showApp(){
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('app').classList.add('active');
   document.getElementById('userName').textContent = db.currentUser.nom;
-  document.getElementById('userRole').textContent = db.currentUser.role;
+  document.getElementById('userRole').textContent = db.currentUser.customRoleName || db.currentUser.role;
   document.getElementById('userAvatar').textContent = db.currentUser.nom[0].toUpperCase();
   document.getElementById('currentDate').textContent = new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   renderAll();
-  if(['Ménage','Maintenance'].includes(db.currentUser.role))showPage('chambres');
+  if(['Ménage','Maintenance'].includes(db.currentUser.role) && !hasAppPermission('bookings.read') && !hasAppPermission('restaurant.read'))showPage('chambres');
 }
 
 // ============ NAVIGATION ============
