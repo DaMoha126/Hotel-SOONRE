@@ -88,6 +88,53 @@ async function review(request,status){
   if(error)throw error;toast(status==='rejected'?'Demande refusée':'Demande marquée comme contactée','success');await window.refreshCustomerBookingRequests(true);
  }catch(error){toast('Action impossible : '+error.message,'danger');}
 }
+
+const notificationState={hotelId:null,userId:null,seen:new Set(),baseline:false,loading:false};
+const hotelAlertsEnabled=()=>{try{return localStorage.getItem('soonre-hotel-alerts:'+db.currentUser?.id)==='on';}catch(_){return false;}};
+function updateHotelAlertButton(){
+ const b=document.getElementById('hotelAlertToggle'),hint=document.getElementById('hotelAlertStatus');if(!b||!hint)return;
+ const supported='Notification'in window;b.disabled=!supported;
+ b.textContent=hotelAlertsEnabled()?'Désactiver les alertes navigateur':'Activer les alertes navigateur';
+ hint.textContent=!supported?'Alertes système indisponibles dans ce navigateur.':hotelAlertsEnabled()?'Alertes activées tant que le logiciel reste ouvert.':'Les notifications restent visibles ici. Les alertes navigateur sont facultatives.';
+}
+async function toggleHotelAlerts(){
+ if(!db.currentUser||!('Notification'in window))return;
+ if(hotelAlertsEnabled()){localStorage.removeItem('soonre-hotel-alerts:'+db.currentUser.id);updateHotelAlertButton();return;}
+ try{const permission=await Notification.requestPermission();if(permission==='granted'){localStorage.setItem('soonre-hotel-alerts:'+db.currentUser.id,'on');await window.refreshHotelBookingNotifications(true);}else{const hint=document.getElementById('hotelAlertStatus');if(hint)hint.textContent='Autorisation refusée. Vous pouvez la modifier dans les réglages du navigateur.';}updateHotelAlertButton();}catch(_){}
+}
+window.refreshHotelBookingNotifications=async function(force=false){
+ const panel=document.getElementById('hotelBookingNotificationsPanel');
+ if(!panel||!db.currentUser||!db.hotelId||typeof hasAppPermission!=='function'||!hasAppPermission('bookings.read')){if(panel)panel.style.display='none';return;}
+ panel.style.display='';
+ if(notificationState.loading)return;
+ const hotel=db.hotelId,user=db.currentUser.id;
+ if(!force&&notificationState.hotelId===hotel&&notificationState.userId===user&&document.hidden)return;
+ notificationState.loading=true;
+ try{
+  const {data,error}=await sb.from('hotel_notifications').select('id,event_type,title,message,created_at')
+   .eq('audience','hotel').eq('hotel_id',hotel).order('created_at',{ascending:false}).limit(30);
+  if(error)throw error;if(db.hotelId!==hotel||db.currentUser?.id!==user)return;
+  const rows=data||[],ids=rows.map(n=>n.id);let readIds=new Set();
+  if(ids.length){const r=await sb.from('hotel_notification_reads').select('notification_id').eq('user_id',user).in('notification_id',ids);if(r.error)throw r.error;readIds=new Set((r.data||[]).map(x=>x.notification_id));}
+  const list=document.getElementById('hotelNotificationList'),count=document.getElementById('hotelNotificationCount');if(!list)return;
+  const unread=rows.filter(n=>!readIds.has(n.id)).length;if(count)count.textContent=unread?unread+' non lue(s)':'';
+  list.replaceChildren();
+  if(!rows.length){list.append(node('p','Aucune notification pour le moment.'));list.firstChild.className='empty';}
+  rows.forEach(n=>{
+   const card=node('div');card.className='notice';card.style.cssText='margin:8px 0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap';
+   const content=node('div');const title=node('strong',n.title),message=node('p',n.message),time=node('small',fmtDate(n.created_at));message.style.margin='5px 0';time.style.color='var(--muted)';content.append(title,message,time);
+   if(!readIds.has(n.id)){const b=node('button','Marquer comme lue');b.type='button';b.className='btn btn-sm btn-ghost';b.addEventListener('click',async()=>{b.disabled=true;const r=await sb.rpc('mark_hotel_notification_read',{p_notification_id:n.id});if(r.error){b.disabled=false;toast('Impossible de marquer la notification : '+r.error.message,'danger');return;}await window.refreshHotelBookingNotifications(true);});card.append(content,b);}else card.append(content);
+   list.append(card);
+  });
+  if(notificationState.baseline&&hotelAlertsEnabled()&&'Notification'in window&&Notification.permission==='granted'){
+   for(const n of rows){if(!notificationState.seen.has(n.id)){try{new Notification(n.title,{body:n.message,tag:'soonre-hotel:'+n.id});}catch(_){}}}
+  }
+  notificationState.seen=new Set(ids);notificationState.baseline=true;notificationState.hotelId=hotel;notificationState.userId=user;updateHotelAlertButton();
+ }catch(error){const list=document.getElementById('hotelNotificationList');if(list)list.textContent='Impossible de charger les notifications : '+error.message;}
+ finally{notificationState.loading=false;}
+};
+document.getElementById('hotelAlertToggle')?.addEventListener('click',toggleHotelAlerts);
+
 window.refreshCustomerBookingRequests=async function(force=false){
  const panel=document.getElementById('onlineRequestsPanel');if(!panel)return;
  if(!db.currentUser||!db.hotelId||typeof hasAppPermission!=='function'||!hasAppPermission('bookings.read')){panel.style.display='none';return;}
@@ -100,7 +147,7 @@ window.refreshCustomerBookingRequests=async function(force=false){
  try{
   const {data,error}=await sb.from('hotel_booking_requests').select('id,hotel_id,customer_name,customer_email,customer_phone,room_type,arrival,departure,guests,message,estimated_amount,status,manager_note,reservation_reference,created_at').eq('hotel_id',owner).order('created_at',{ascending:false}).limit(100);
   if(error)throw error;if(generation!==state.generation||db.hotelId!==owner)return;
-  state.hotelId=owner;state.loadedAt=Date.now();renderRows(data||[]);
+  state.hotelId=owner;state.loadedAt=Date.now();renderRows(data||[]);await window.refreshHotelBookingNotifications(true);
  }catch(error){
   if(generation===state.generation&&db.hotelId===owner){renderRows([]);const body=document.getElementById('onlineRequestsTable');if(body){const tr=node('tr'),td=node('td','Impossible de charger les demandes : '+error.message);td.colSpan=8;tr.append(td);body.replaceChildren(tr);}}
  }finally{state.loading=false;}
@@ -110,5 +157,5 @@ window.renderReservations=function(){
  if(typeof originalRender==='function')originalRender.apply(this,arguments);
  window.refreshCustomerBookingRequests(false);
 };
-document.addEventListener('DOMContentLoaded',()=>window.refreshCustomerBookingRequests(true));
+document.addEventListener('DOMContentLoaded',()=>{window.refreshCustomerBookingRequests(true);setInterval(()=>{if(!document.hidden)window.refreshHotelBookingNotifications(false);},30000);});
 })();
