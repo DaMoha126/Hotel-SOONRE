@@ -959,7 +959,7 @@
     if (generation !== renderGeneration || !isSuperAdmin()) return;
     const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels','rôles & permissions'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
-    if (results[0].error || results[1].error) {
+    if (results[0].error || results[1].error || results[8].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
       $('platformRetry').addEventListener('click', renderPlatformDashboard);
       return;
