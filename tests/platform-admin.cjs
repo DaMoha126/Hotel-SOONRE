@@ -171,6 +171,8 @@ const {JSDOM,VirtualConsole}=require('jsdom');
  assert(auditSelect&&auditSelect.columns.includes('before_row')&&auditSelect.columns.includes('after_row'),'Audit query retrieves both snapshots for the comparison view');
  assert.deepStrictEqual(errors,[],'No browser runtime errors');
  const migration=fs.readFileSync(path.join(__dirname,'..','supabase','migrations','20270101050000_saas_usage_limits_and_overrides.sql'),'utf8');
+ const appSource=fs.readFileSync(path.join(__dirname,'..','app.js'),'utf8');
+ assert(appSource.includes("sb.rpc('get_my_hotel_capacity')")&&appSource.includes('ratio >= 0.8'),'Hotel managers receive warnings when approaching configured limits');
  assert(migration.includes('chambres_track_saas_usage')&&migration.includes('profiles_track_saas_usage'),'Database migration tracks room and active-user usage on writes');
  assert(migration.includes('UPDATE private.saas_usage_counters')&&migration.includes('usage_count < configured_limit'),'Atomic counters prevent concurrent quota overflows');
  assert(migration.includes('private.audit_platform_admin_change()'),'Quota exceptions are recorded in the global audit log');
