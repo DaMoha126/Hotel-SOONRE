@@ -290,7 +290,7 @@ LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
-AS $
+AS $capacity$
 DECLARE
   target_hotel uuid;
 BEGIN
@@ -312,7 +312,7 @@ BEGIN
     private.get_hotel_resource_limit(target_hotel, 'rooms'),
     private.get_hotel_resource_limit(target_hotel, 'users');
 END;
-$;
+$capacity$;
 
 REVOKE ALL ON FUNCTION public.get_my_hotel_capacity() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_my_hotel_capacity() TO authenticated;
