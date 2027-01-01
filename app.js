@@ -438,8 +438,45 @@ function renderAll(){
 
 // ============ DASHBOARD ============
 let revenueChart, repartChart, occupChart;
+let saasUsageRequest = 0;
+async function renderSaasUsageNotice(){
+  const page = document.getElementById('page-dashboard');
+  if(!page || !isManager() || !sb || typeof sb.rpc !== 'function'){document.getElementById('saasUsageNotice')?.remove();return;}
+  const request = ++saasUsageRequest;
+  let result;
+  try { result = await sb.rpc('get_my_hotel_capacity'); }
+  catch (_) { return; }
+  const {data,error} = result || {};
+  if(request !== saasUsageRequest)return;
+  if(error || !Array.isArray(data) || !data.length){
+    document.getElementById('saasUsageNotice')?.remove();
+    return;
+  }
+  const usage = data[0];
+  const warnings = [];
+  const addWarning = (label,count,limit) => {
+    if(limit == null)return;
+    const ratio = limit > 0 ? count / limit : (count > 0 ? 1 : 0);
+    if(ratio >= 0.8){
+      warnings.push(label + ' : ' + count + ' / ' + limit + (ratio >= 1 ? ' — limite atteinte' : ' — approche de la limite'));
+    }
+  };
+  addWarning('Chambres',Number(usage.rooms_count || 0),usage.room_limit);
+  addWarning('Comptes actifs',Number(usage.active_users_count || 0),usage.user_limit);
+  let card = document.getElementById('saasUsageNotice');
+  if(!warnings.length){card?.remove();return;}
+  if(!card){card=document.createElement('div');card.id='saasUsageNotice';card.className='card';}
+  card.replaceChildren();
+  const title=document.createElement('strong');
+  title.textContent='Suivi de votre formule Hotel Soonré';
+  const message=document.createElement('p');
+  message.textContent=warnings.join(' · ') + '. Contactez votre administrateur de plateforme si vous avez besoin d’une exception.';
+  card.append(title,message);
+  if(!card.isConnected)page.prepend(card);
+}
+
 function renderDashboard(){
-  renderSetupStatus();updateSyncStatus();
+  renderSetupStatus();updateSyncStatus();renderSaasUsageNotice();
   const now = new Date();
   const monthStart = new Date(now.getFullYear(),now.getMonth(),1);
   const monthCA = db.factures
