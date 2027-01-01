@@ -259,3 +259,65 @@ COMMENT ON TABLE public.saas_limit_overrides IS
   'Audited Super Admin exceptions for hotel room, active-user, and active-building caps. A NULL limit_value means unlimited while the override is active.';
 COMMENT ON FUNCTION private.get_platform_usage() IS
   'Super Admin only. Returns live room, active-user, and active-building consumption and configured quota data.';
+
+
+-- Expose building usage and quota to hotel managers through the same protected RPC.
+DROP FUNCTION IF EXISTS public.get_my_hotel_capacity();
+DROP FUNCTION IF EXISTS private.get_my_hotel_capacity();
+
+CREATE FUNCTION private.get_my_hotel_capacity()
+RETURNS TABLE(
+  hotel_id uuid,
+  rooms_count bigint,
+  active_users_count bigint,
+  buildings_count bigint,
+  room_limit integer,
+  user_limit integer,
+  building_limit integer
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+DECLARE
+  target_hotel uuid;
+BEGIN
+  IF auth.uid() IS NULL OR NOT private.has_permission('hotel_settings.read') THEN
+    RAISE EXCEPTION 'Permission de consultation des limites refusée' USING ERRCODE = '42501';
+  END IF;
+  target_hotel := private.mon_hotel_id();
+  IF target_hotel IS NULL THEN RETURN; END IF;
+  RETURN QUERY
+  SELECT
+    target_hotel,
+    (SELECT count(*) FROM public.chambres r WHERE r.hotel_id=target_hotel),
+    (SELECT count(*) FROM public.profiles p WHERE p.hotel_id=target_hotel AND p.actif IS TRUE),
+    (SELECT count(*) FROM public.hotel_buildings b WHERE b.hotel_id=target_hotel AND b.is_active IS TRUE),
+    private.get_hotel_resource_limit(target_hotel,'rooms'),
+    private.get_hotel_resource_limit(target_hotel,'users'),
+    private.get_hotel_resource_limit(target_hotel,'buildings');
+END;
+$function$;
+REVOKE ALL ON FUNCTION private.get_my_hotel_capacity() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.get_my_hotel_capacity() TO authenticated;
+
+CREATE FUNCTION public.get_my_hotel_capacity()
+RETURNS TABLE(
+  hotel_id uuid,
+  rooms_count bigint,
+  active_users_count bigint,
+  buildings_count bigint,
+  room_limit integer,
+  user_limit integer,
+  building_limit integer
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $function$
+  SELECT * FROM private.get_my_hotel_capacity();
+$function$;
+REVOKE ALL ON FUNCTION public.get_my_hotel_capacity() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_my_hotel_capacity() TO authenticated;
