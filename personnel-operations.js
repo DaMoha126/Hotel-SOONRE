@@ -4,11 +4,11 @@
 const canManage=()=>!!(db?.currentUser&&typeof hasAppPermission==='function'&&window.hasAppPermission('personnel.manage'));
 const notify=(message,type='warning')=>{if(typeof window.toast==='function')window.toast(message,type);};
 const validDate=value=>{
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(String(value||'')))return false;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(String(value||'')))return false;
  const date=new Date(value+'T12:00:00');
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 };
-const validTime=value=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(value||''));
+const validTime=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(value||''));
 const originalRenderPersonnel=window.renderPersonnel;
 window.renderPersonnel=function(){
  if(typeof originalRenderPersonnel==='function')originalRenderPersonnel.apply(this,arguments);
