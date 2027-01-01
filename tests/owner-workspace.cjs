@@ -1,6 +1,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert');
 const source=fs.readFileSync(path.join(__dirname,'..','workspace.js'),'utf8');
-assert(source.includes("const manager=['Super Administrateur','Directeur Général','Gérant'].includes(db.currentUser?.role)"),'Manager roles are explicitly identified');
+assert(source.includes("const role=db.currentUser?.role||'Équipe'"),'The active staff role is identified');
+assert(source.includes("['Super Administrateur','Directeur Général','Gérant'].includes(role)"),'Manager roles are explicitly identified');
 assert(source.includes("PILOTAGE DE VOTRE ÉTABLISSEMENT · AUJOURD’HUI"),'Managers receive a hotel-management overview label');
 assert(source.includes("Pilotez votre établissement."),'Managers receive an owner-oriented dashboard headline');
 assert(source.includes("Équipe & accès"),'Owner dashboard includes staff and access shortcut');
