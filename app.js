@@ -441,7 +441,7 @@ let revenueChart, repartChart, occupChart;
 let saasUsageRequest = 0;
 async function renderSaasUsageNotice(){
   const page = document.getElementById('page-dashboard');
-  if(!page || !isManager() || !sb){document.getElementById('saasUsageNotice')?.remove();return;}
+  if(!page || !isManager() || !sb || typeof sb.rpc !== 'function'){document.getElementById('saasUsageNotice')?.remove();return;}
   const request = ++saasUsageRequest;
   const {data,error} = await sb.rpc('get_my_hotel_capacity');
   if(request !== saasUsageRequest)return;
