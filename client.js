@@ -25,6 +25,7 @@ function setMode(mode){
  clearNotice('authMessage');
 }
 function showAuth(){
+ clearInterval(notificationTimer);notificationTimer=null;notificationIds.clear();notificationBaseline=false;
  state.user=null;state.account=null;state.hotels=[];state.selectedHotel=null;state.roomType=null;
  show($('authPanel'),true);show($('accountPanel'),false);show($('bookingPanel'),false);setMode(state.mode);
 }
