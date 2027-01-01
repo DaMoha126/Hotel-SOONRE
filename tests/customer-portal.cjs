@@ -25,7 +25,7 @@ assert(conversion.includes('FOR UPDATE')&&conversion.includes("private.has_permi
 assert(conversion.includes('INSERT INTO public.clients')&&conversion.includes('INSERT INTO public.reservations')&&conversion.includes("SET status='converted'"),'Conversion atomically creates the hotel client and confirmed reservation');
 assert(inbox.includes("rpc('convert_customer_booking_request'")&&inbox.includes('openConversion(request)')&&inbox.includes('reservation_reference'),'Reception can assign a real room and convert the request');
 assert(portal.includes("converted:'Réservation confirmée'")&&portal.includes('reservation_reference'),'Customers see the confirmed reservation reference');
-const notifications=read('supabase/migrations/20270101120000_booking_notifications.sql');
+const notifications=read('supabase/migrations/20270101115227_booking_notifications.sql');
 assert(html.includes('id="customerNotificationsPanel"')&&html.includes('id="customerNotificationList"'),'Customer notification center is visible in the portal');
 assert(index.includes('id="hotelBookingNotificationsPanel"')&&index.includes('id="hotelNotificationList"'),'Hotel notification center is visible in the reservation workspace');
 assert(notifications.includes('CREATE TABLE IF NOT EXISTS public.hotel_notifications')&&notifications.includes('CREATE TABLE IF NOT EXISTS public.hotel_notification_reads'),'Notifications and per-user read receipts are stored in dedicated tables');
