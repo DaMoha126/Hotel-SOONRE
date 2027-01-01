@@ -97,6 +97,7 @@
       '.pc-content .platform-admin{max-width:1500px;margin:0 auto}.pc-content .platform-hero{border-radius:16px;background:linear-gradient(115deg,#14283e,#254c69);padding:29px 32px;min-height:155px}.pc-content .platform-hero h2{font-size:25px}.pc-content .platform-tabs{display:none}',
       '.pc-content .platform-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.pc-content .platform-stat{border-radius:13px;box-shadow:0 4px 18px #1a2d4209}.pc-content .platform-panel{margin-top:18px}.pc-content .platform-hotel,.pc-content .platform-plan{box-shadow:0 5px 20px #1a2d4208;border-color:#e7ebf0}',
       '.pc-content .platform-section-head h2{font-size:19px;color:#1b2d42}.pc-content .platform-section-head p{font-size:11px}.pc-content .platform-note{background:#eef2f6;color:#617184}',
+      '.platform-overview-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:18px 0}.platform-overview-actions{margin-top:18px;flex-wrap:wrap}.platform-audit-diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.platform-audit-json{max-height:320px;overflow:auto;background:#101d2d;color:#dce5ef;padding:14px;border-radius:10px;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}.platform-audit-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.platform-audit-meta p{margin:4px 0}.platform-audit-diff h4{margin:10px 0}@media(max-width:700px){.platform-audit-diff,.platform-audit-meta{grid-template-columns:1fr}}',
       '@media(max-width:900px){.pc-sidebar{width:225px;flex-basis:225px}.pc-topbar{padding:18px 20px}.pc-content{padding:20px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}',
       '@media(max-width:650px){#platformConsole{overflow:auto;display:none;flex-direction:column}body.platform-console-active #platformConsole{display:flex}.pc-sidebar{width:100%;flex:0 0 auto;padding:14px}.pc-brand{padding-bottom:13px}.pc-profile,.pc-sidebar-bottom,.pc-nav-label{display:none}.pc-nav{display:flex;overflow:auto;padding-top:12px}.pc-nav button{white-space:nowrap;width:auto;flex:0 0 auto}.pc-nav button span{display:none}.pc-topbar{align-items:flex-start;flex-direction:column;padding:16px}.pc-top-actions{width:100%;justify-content:space-between}.pc-content{padding:13px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pc-footer{padding:10px 14px;gap:10px;flex-wrap:wrap}}',
       '.platform-admin{display:grid;gap:18px}',
@@ -732,6 +733,23 @@
     await renderPlatformDashboard();
   }
 
+  function auditEventModal(eventId) {
+    const event = (platformData.audit || []).find((item) => String(item.id) === String(eventId));
+    if (!event) { notify('Cet événement n’est plus disponible dans le journal chargé.', 'warning'); return; }
+    const hotel = (platformData.hotels || []).find((item) => item.id === event.hotel_id);
+    const actor = (platformData.profiles || []).find((item) => item.id === event.actor);
+    const before = event.before_row == null ? 'Aucune donnée précédente.' : JSON.stringify(event.before_row, null, 2);
+    const after = event.after_row == null ? 'Aucune donnée après opération.' : JSON.stringify(event.after_row, null, 2);
+    const body = '<div class="platform-audit-meta"><p><strong>Date :</strong> ' + esc(dateLabel(event.event_at)) + '</p>' +
+      '<p><strong>Acteur :</strong> ' + esc(actor?.nom || 'Système') + '</p>' +
+      '<p><strong>Portée :</strong> ' + esc(hotel?.nom || 'Plateforme') + '</p>' +
+      '<p><strong>Opération :</strong> ' + esc(event.operation) + ' · <strong>Table :</strong> ' + esc(event.table_name) + '</p>' +
+      '<p><strong>Identifiant :</strong> ' + esc(event.entity_id || '—') + '</p></div>' +
+      '<div class="platform-audit-diff"><section><h4>Avant</h4><pre class="platform-audit-json">' + esc(before) + '</pre></section>' +
+      '<section><h4>Après</h4><pre class="platform-audit-json">' + esc(after) + '</pre></section></div>';
+    openModal('Détail de l’événement #' + esc(event.id), body, '<button class="btn btn-primary" onclick="closeModal()">Fermer</button>');
+  }
+
   let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
 
   function buildPlatformHtml(data) {
@@ -817,13 +835,21 @@
       '<button class="btn btn-ghost btn-sm" data-action="setting-delete" data-id="' + esc(setting.key) + '">Supprimer</button></td></tr>'
     ).join('') || '<tr><td colspan="4">Aucun paramètre global défini.</td></tr>';
 
-    const auditRows = data.audit.slice(0,25).map((event) => {
+    const overviewRows = data.audit.slice(0,8).map((event) => {
       const hotel = hotelById[event.hotel_id];
       const actor = data.profiles.find((user) => user.id === event.actor);
       return '<tr><td>' + dateLabel(event.event_at) + '</td><td>' + esc(actor?.nom || 'Système') + '</td>' +
+        '<td>' + esc(hotel?.nom || 'Plateforme') + '</td><td>' + esc(event.table_name) + '</td><td>' + esc(event.operation) + '</td></tr>';
+    }).join('') || '<tr><td colspan="5">Aucune activité récente.</td></tr>';
+
+    const auditRows = data.audit.map((event) => {
+      const hotel = hotelById[event.hotel_id];
+      const actor = data.profiles.find((user) => user.id === event.actor);
+      return '<tr data-operation="' + esc(event.operation) + '"><td>' + dateLabel(event.event_at) + '</td><td>' + esc(actor?.nom || 'Système') + '</td>' +
         '<td>' + esc(hotel?.nom || 'Plateforme') + '</td><td>' + esc(event.table_name) + '</td>' +
-        '<td>' + esc(event.operation) + '</td><td>' + esc(event.entity_id || '—') + '</td></tr>';
-    }).join('') || '<tr><td colspan="6">Aucun événement enregistré.</td></tr>';
+        '<td>' + esc(event.operation) + '</td><td>' + esc(event.entity_id || '—') + '</td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-action="audit-detail" data-id="' + esc(event.id) + '">Détails</button></td></tr>';
+    }).join('') || '<tr><td colspan="7">Aucun événement enregistré.</td></tr>';
 
     return '<div class="platform-admin">' +
       '<section class="platform-hero"><div><div class="platform-eyebrow">CONSOLE DE PILOTAGE · HOTEL SOONRÉ</div>' +
@@ -840,17 +866,28 @@
       '<div class="platform-stat"><strong>' + esc(money(mrr, 'FCFA')) + '</strong><span>Revenu mensuel théorique (formules XOF uniquement)</span></div>' +
       '</section>' +
       '<nav class="platform-tabs">' +
-      '<button class="active" data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
+      '<button class="active" data-platform-tab="overview">Vue générale</button><button data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
       '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button>' +
       '<button data-platform-tab="modules">Modules</button><button data-platform-tab="settings">Paramètres globaux</button><button data-platform-tab="audit">Journal global</button>' +
       '</nav>' +
+      '<section class="platform-panel" id="platform-panel-overview"><div class="platform-section-head"><div><h2>Vue générale de la plateforme</h2><p>Synthèse de l’activité, des établissements et de la configuration SaaS.</p></div><button class="btn btn-ghost btn-sm" data-platform-tab="audit">Consulter le journal complet</button></div>' +
+      '<div class="platform-stats platform-overview-grid">' +
+      '<div class="platform-stat"><strong>' + data.plans.length + '</strong><span>Formules SaaS définies</span></div>' +
+      '<div class="platform-stat"><strong>' + data.subscriptions.length + '</strong><span>Abonnements enregistrés</span></div>' +
+      '<div class="platform-stat"><strong>' + data.modules.length + '</strong><span>Réglages de modules enregistrés</span></div>' +
+      '<div class="platform-stat"><strong>' + data.settings.length + '</strong><span>Paramètres globaux</span></div>' +
+      '</div>' +
+      '<div class="platform-section-head"><div><h2>Dernières opérations</h2><p>Activité récente de tous les établissements et de la plateforme.</p></div></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Date</th><th>Acteur</th><th>Hôtel / portée</th><th>Table</th><th>Action</th></tr></thead><tbody>' + overviewRows + '</tbody></table></div>' +
+      '<div class="platform-actions platform-overview-actions"><button class="btn btn-ghost" data-platform-tab="hotels">Gérer les hôtels</button><button class="btn btn-ghost" data-platform-tab="users">Gérer les comptes</button><button class="btn btn-ghost" data-platform-tab="plans">Configurer les offres SaaS</button><button class="btn btn-ghost" data-platform-tab="modules">Configurer les modules</button></div>' +
+      '<p class="platform-note">Les forfaits, abonnements, modules et paramètres sont encore à configurer. Aucun tarif ni paiement n’a été créé automatiquement.</p></section>' +
       '<section class="platform-panel" id="platform-panel-hotels"><div class="platform-section-head"><div><h2>Tous les hôtels</h2><p>Ouvre un espace hôtel ou modifie sa fiche et son statut.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformHotelSearch" type="search" placeholder="Rechercher un hôtel…"></div></div>' +
       '<div class="platform-hotel-grid" id="platformHotelGrid">' + hotelCards + '</div></section>' +
       '<section class="platform-panel" id="platform-panel-users" hidden><div class="platform-section-head"><div><h2>Utilisateurs de la plateforme</h2><p>Comptes de tous les hôtels. Les rôles disponibles restent soumis aux permissions serveur existantes.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformUserSearch" type="search" placeholder="Nom, identifiant ou hôtel…"><button class="btn btn-primary" data-action="user-create">+ Créer un compte</button></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Utilisateur</th><th>Hôtel</th><th>Rôle</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="platformUserRows">' + userRows + '</tbody></table></div>' +
-      '<p class="platform-note">Les rôles prédéfinis et l’activation des comptes sont modifiables. La création de rôles entièrement personnalisés nécessite encore l’adaptation des contrôles d’accès de tous les services serveur ; cette interface ne simule pas cette capacité.</p></section>' +
+      '<p class="platform-note">Les rôles prédéfinis et personnalisés sont gérés dans ce centre. Les autorisations sont également contrôlées côté base de données par Supabase.</p></section>' +
       '<section class="platform-panel" id="platform-panel-roles" hidden><div class="platform-section-head"><div><h2>Rôles & permissions</h2><p>Crée des rôles par hôtel, personnalise les profils prédéfinis et contrôle chaque action autorisée.</p></div><button class="btn btn-primary" data-action="role-create">+ Créer un rôle</button></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Rôle</th><th>Hôtel</th><th>Profil de départ</th><th>Utilisateurs</th><th>Type</th><th>Actions</th></tr></thead><tbody>' + roleRows + '</tbody></table></div>' +
       '<p class="platform-note">Les rôles prédéfinis sont modifiables mais ne peuvent pas être supprimés. Un rôle personnalisé ne peut pas être supprimé tant qu’il est attribué à un utilisateur. Les autorisations sont vérifiées par Supabase.</p></section>' +
@@ -864,8 +901,10 @@
       '<section class="platform-panel" id="platform-panel-settings" hidden><div class="platform-section-head"><div><h2>Paramètres globaux</h2><p>Registre de paramètres de la plateforme, modifiable par le Super Administrateur.</p></div><button class="btn btn-primary" data-action="setting-create">+ Ajouter un paramètre</button></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Clé</th><th>Description</th><th>Valeur</th><th>Actions</th></tr></thead><tbody>' + settingRows + '</tbody></table></div>' +
       '<p class="platform-note">Les valeurs sont enregistrées de manière sécurisée. Un paramètre ne modifie le comportement d’un service que lorsque ce service est explicitement branché dessus.</p></section>' +
-      '<section class="platform-panel" id="platform-panel-audit" hidden><div class="platform-section-head"><div><h2>Journal global</h2><p>Historique récent des interventions et modifications de la plateforme.</p></div></div>' +
-      '<div class="platform-table-wrap"><table><thead><tr><th>Date</th><th>Acteur</th><th>Hôtel / portée</th><th>Table</th><th>Action</th><th>Identifiant</th></tr></thead><tbody>' + auditRows + '</tbody></table></div></section>' +
+      '<section class="platform-panel" id="platform-panel-audit" hidden><div class="platform-section-head"><div><h2>Journal global</h2><p>Historique des opérations, changements et suppressions enregistrés.</p></div>' +
+      '<div class="platform-toolbar"><input class="form-control platform-search" id="platformAuditSearch" type="search" placeholder="Rechercher dans le journal…"><select class="form-control" id="platformAuditOperation"><option value="">Toutes les actions</option><option value="INSERT">Créations</option><option value="UPDATE">Modifications</option><option value="DELETE">Suppressions</option></select></div></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Date</th><th>Acteur</th><th>Hôtel / portée</th><th>Table</th><th>Action</th><th>Identifiant</th><th>Détail</th></tr></thead><tbody id="platformAuditRows">' + auditRows + '</tbody></table></div>' +
+      '<p class="platform-note">Affichage des ' + data.audit.length + ' événements les plus récents chargés. Ouvre « Détails » pour comparer les données avant et après une modification.</p></section>' +
       '<section class="platform-note">Supervision technique : <a href="https://dashboard.render.com/static/srv-dcnc5huc6qcc73cuc5bg" target="_blank" rel="noopener">ouvrir Render</a> · <a href="https://supabase.com/dashboard/project/gjgknrkwvjmkemcetngc" target="_blank" rel="noopener">ouvrir Supabase</a>. Les comptes Auth et les paramètres d’infrastructure restent protégés dans leurs consoles respectives.</section>' +
       '</div>';
   }
@@ -881,7 +920,7 @@
         <div class="pc-profile"><div class="pc-avatar">SA</div><div><strong id="pcUserName">Super Administrateur</strong><small>Accès plateforme</small></div></div>
         <div class="pc-nav-label">PILOTAGE</div>
         <nav class="pc-nav">
-          <button class="active" data-pc-tab="hotels"><span>◫</span> Vue générale</button>
+          <button class="active" data-pc-tab="overview"><span>◫</span> Vue générale</button>
           <button data-pc-tab="hotels"><span>▦</span> Tous les hôtels</button>
           <button data-pc-tab="users"><span>♙</span> Comptes & accès</button>
           <button data-pc-tab="roles"><span>▣</span> Rôles & permissions</button>
@@ -998,7 +1037,7 @@
         });
       });
     });
-    page.addEventListener('click', (event) => {
+    page.onclick = (event) => {
       const button = event.target.closest('[data-action]');
       if (!button) return;
       const id = button.dataset.id;
@@ -1021,8 +1060,9 @@
         case 'setting-create': settingModal(null); break;
         case 'setting-edit': settingModal(id); break;
         case 'setting-delete': deleteSetting(id); break;
+        case 'audit-detail': auditEventModal(id); break;
       }
-    });
+    };
     const hotelSearch = $('platformHotelSearch');
     if (hotelSearch) hotelSearch.addEventListener('input', () => {
       const q = hotelSearch.value.toLocaleLowerCase('fr');
@@ -1030,6 +1070,17 @@
         card.hidden = !card.textContent.toLocaleLowerCase('fr').includes(q);
       });
     });
+    const auditSearch = $('platformAuditSearch');
+    const auditOperation = $('platformAuditOperation');
+    const filterAudit = () => {
+      const q = (auditSearch?.value || '').toLocaleLowerCase('fr');
+      const op = auditOperation?.value || '';
+      page.querySelectorAll('#platformAuditRows tr').forEach((row) => {
+        row.hidden = (q && !row.textContent.toLocaleLowerCase('fr').includes(q)) || (op && row.dataset.operation !== op);
+      });
+    };
+    if (auditSearch) auditSearch.addEventListener('input', filterAudit);
+    if (auditOperation) auditOperation.addEventListener('change', filterAudit);
     const userSearch = $('platformUserSearch');
     if (userSearch) userSearch.addEventListener('input', () => {
       const q = userSearch.value.toLocaleLowerCase('fr');
