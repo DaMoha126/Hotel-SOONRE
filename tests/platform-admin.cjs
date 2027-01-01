@@ -8,7 +8,7 @@ const {JSDOM,VirtualConsole}=require('jsdom');
  const data={hotels:[{id:hotelId,nom:'Hôtel Soonré',ville:'Ouagadougou',status:'active',created_at:'2026-01-01'}],profiles:[{id:'super',nom:'Direction',email:'admin@soonre.test',role:'Super Administrateur',actif:true,hotel_id:hotelId}],saas_plans:[],hotel_subscriptions:[],hotel_modules:[],platform_settings:[],audit_events:[],app_collections:[{id:hotelId+':config',hotel_id:hotelId,name:'config',data:original}]};
  const writes=[];
  w.db={currentUser:{id:'super',nom:'Direction',role:'Super Administrateur',actif:true},hotelId};
- w.canCreateHotel=()=>true;w.escapeHtml=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+ w.canCreateHotel=()=>true;w.canManageProfile=()=>true;w.escapeHtml=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  w.toast=()=>{};w.logout=()=>{};w.availableHotels=data.hotels;w.platformData={};
  w.openModal=(title,body,footer)=>{w.document.getElementById('modalTitle').textContent=title;w.document.getElementById('modalBody').innerHTML=body;w.document.getElementById('modalFooter').innerHTML=footer;w.document.getElementById('modalOverlay').classList.add('active');};
  w.closeModal=()=>w.document.getElementById('modalOverlay').classList.remove('active');
