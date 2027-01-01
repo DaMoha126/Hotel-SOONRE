@@ -25,6 +25,7 @@ function setMode(mode){
  clearNotice('authMessage');
 }
 function showAuth(){
+ clearInterval(notificationTimer);notificationTimer=null;notificationIds.clear();notificationBaseline=false;
  state.user=null;state.account=null;state.hotels=[];state.selectedHotel=null;state.roomType=null;
  show($('authPanel'),true);show($('accountPanel'),false);show($('bookingPanel'),false);setMode(state.mode);
 }
@@ -34,7 +35,7 @@ async function onSignedIn(user){
  show($('authPanel'),false);show($('accountPanel'),true);
  $('customerEmail').textContent=user.email||'';
  $('customerGreeting').textContent=(user.user_metadata?.full_name||user.email?.split('@')[0]||'Client').split(' ')[0];
- try{await loadAccount();}catch(error){show($('profilePanel'),true);notice('profileMessage',errorText(error),'error');}await loadHotels();await loadRequests();
+ try{await loadAccount();}catch(error){show($('profilePanel'),true);notice('profileMessage',errorText(error),'error');}await loadHotels();await loadRequests();notificationBaseline=false;notificationIds.clear();await loadCustomerNotifications();clearInterval(notificationTimer);notificationTimer=setInterval(()=>{if(!document.hidden)loadCustomerNotifications();},30000);
 }
 async function loadAccount(){
  const {data,error}=await supabase.from('hotel_customer_accounts').select('user_id,full_name,phone').eq('user_id',state.user.id).maybeSingle();
@@ -163,6 +164,47 @@ async function loadRequests(){
   list.append(card);
  });
 }
+
+let notificationBaseline=false,notificationIds=new Set(),notificationTimer=null;
+const customerAlertsEnabled=()=>{try{return localStorage.getItem('soonre-customer-alerts:'+state.user?.id)==='on';}catch(_){return false;}};
+function updateCustomerAlertButton(){
+ const b=$('customerAlertToggle'),status=$('customerAlertStatus');if(!b||!status)return;
+ const supported='Notification'in window;
+ b.disabled=!supported;b.textContent=customerAlertsEnabled()?'Désactiver les alertes navigateur':'Activer les alertes navigateur';
+ status.textContent=!supported?'Les alertes système ne sont pas disponibles dans ce navigateur.':customerAlertsEnabled()?'Alertes activées pendant que cette page reste ouverte.':'Les notifications restent visibles ici. Les alertes navigateur sont facultatives.';
+}
+async function loadCustomerNotifications(){
+ if(!state.user)return;
+ const owner=state.user.id;
+ try{
+  const {data,error}=await supabase.from('hotel_notifications')
+   .select('id,hotel_id,event_type,title,message,created_at')
+   .eq('audience','customer').order('created_at',{ascending:false}).limit(30);
+  if(error)throw error;if(state.user?.id!==owner)return;
+  const rows=data||[],ids=rows.map(n=>n.id);let readIds=new Set();
+  if(ids.length){const readResult=await supabase.from('hotel_notification_reads').select('notification_id').eq('user_id',owner).in('notification_id',ids);if(readResult.error)throw readResult.error;readIds=new Set((readResult.data||[]).map(r=>r.notification_id));}
+  const list=$('customerNotificationList'),count=$('customerNotificationCount');if(!list)return;
+  const unread=rows.filter(n=>!readIds.has(n.id)).length;if(count)count.textContent=unread?String(unread)+' non lue(s)':'';
+  list.replaceChildren();
+  if(!rows.length)list.append(el('p','muted','Aucune notification pour le moment.'));
+  rows.forEach(n=>{
+   const card=el('article','request'),head=el('div','row'),title=el('strong','',n.title),badge=el('span','badge',readIds.has(n.id)?'Lue':'Nouvelle');
+   head.append(title,badge);card.append(head,el('p','',n.message),el('p','muted',new Date(n.created_at).toLocaleString('fr-FR')));
+   if(!readIds.has(n.id)){const b=el('button','btn ghost','Marquer comme lue');b.type='button';b.addEventListener('click',async()=>{b.disabled=true;const r=await supabase.rpc('mark_hotel_notification_read',{p_notification_id:n.id});if(r.error){b.disabled=false;notice('profileMessage',errorText(r.error),'error');return;}await loadCustomerNotifications();});card.append(b);}
+   list.append(card);
+  });
+  if(notificationBaseline&&customerAlertsEnabled()&&'Notification'in window&&Notification.permission==='granted'){
+   for(const n of rows){if(!notificationIds.has(n.id)){try{new Notification(n.title,{body:n.message,tag:'soonre-customer:'+n.id});}catch(_){}}}
+  }
+  notificationIds=new Set(ids);notificationBaseline=true;updateCustomerAlertButton();
+ }catch(error){const list=$('customerNotificationList');if(list)list.replaceChildren(el('p','muted','Impossible de charger les notifications : '+errorText(error)));}
+}
+async function toggleCustomerAlerts(){
+ if(!state.user||!('Notification'in window))return;
+ if(customerAlertsEnabled()){localStorage.removeItem('soonre-customer-alerts:'+state.user.id);updateCustomerAlertButton();return;}
+ try{const permission=await Notification.requestPermission();if(permission==='granted'){localStorage.setItem('soonre-customer-alerts:'+state.user.id,'on');await loadCustomerNotifications();}else $('customerAlertStatus').textContent='Autorisation refusée. Vous pouvez la modifier dans les réglages du navigateur.';updateCustomerAlertButton();}catch(_){$('customerAlertStatus').textContent='Alertes indisponibles dans ce navigateur.';}
+}
+
 async function handleAuth(event){
  event.preventDefault();if(state.busy)return;state.busy=true;
  const button=$('authSubmit');button.disabled=true;clearNotice('authMessage');
@@ -182,7 +224,7 @@ async function handleAuth(event){
  }catch(error){notice('authMessage',errorText(error),'error');}
  finally{state.busy=false;button.disabled=false;}
 }
-async function signOut(){await supabase.auth.signOut();showAuth();}
+async function signOut(){clearInterval(notificationTimer);notificationTimer=null;notificationIds.clear();notificationBaseline=false;await supabase.auth.signOut();showAuth();}
 async function start(){
  if(!supabase){notice('authMessage','Le service de connexion est momentanément indisponible.','error');return;}
  $('arrivalDate').min=localDate(0);$('departureDate').min=localDate(1);
@@ -190,7 +232,7 @@ async function start(){
  $('authForm').addEventListener('submit',handleAuth);$('profileForm').addEventListener('submit',saveAccount);
  $('cityFilter').addEventListener('input',renderHotels);$('searchRooms').addEventListener('click',searchRooms);
  $('bookingForm').addEventListener('submit',sendBooking);$('closeBooking').addEventListener('click',()=>show($('bookingPanel'),false));
- $('signoutBtn').addEventListener('click',signOut);$('refreshRequests').addEventListener('click',loadRequests);
+ $('signoutBtn').addEventListener('click',signOut);$('refreshRequests').addEventListener('click',loadRequests);$('customerAlertToggle').addEventListener('click',toggleCustomerAlerts);
  const {data:{session}}=await supabase.auth.getSession();
  if(session?.user)await onSignedIn(session.user);else showAuth();
  supabase.auth.onAuthStateChange((_event,session)=>{setTimeout(()=>{if(session?.user){if(state.user?.id!==session.user.id)onSignedIn(session.user);}else if(state.user)showAuth();},0);});

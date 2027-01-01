@@ -891,6 +891,14 @@ textarea.form-control{min-height:80px;resize:vertical}
               </table>
             </div>
           </div>
+          <div class="card" id="hotelBookingNotificationsPanel" style="margin-top:18px">
+            <div class="card-header">
+              <h3>Notifications des réservations <span id="hotelNotificationCount" style="color:var(--muted);font-size:12px"></span></h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="hotelAlertToggle" class="btn btn-sm btn-ghost" type="button">Activer les alertes navigateur</button><button class="btn btn-sm btn-ghost" type="button" onclick="refreshHotelBookingNotifications(true)">Actualiser</button></div>
+            </div>
+            <div id="hotelNotificationList"><p class="empty">Les notifications apparaîtront ici.</p></div>
+            <p id="hotelAlertStatus" style="font-size:12px;color:var(--muted);margin-top:8px"></p>
+          </div>
           <div class="card" id="onlineRequestsPanel" style="margin-top:18px">
             <div class="card-header">
               <h3>Demandes de réservation en ligne <span id="onlineRequestsCount" style="color:var(--muted);font-size:12px"></span></h3>

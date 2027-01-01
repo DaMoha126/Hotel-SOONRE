@@ -25,6 +25,15 @@ assert(conversion.includes('FOR UPDATE')&&conversion.includes("private.has_permi
 assert(conversion.includes('INSERT INTO public.clients')&&conversion.includes('INSERT INTO public.reservations')&&conversion.includes("SET status='converted'"),'Conversion atomically creates the hotel client and confirmed reservation');
 assert(inbox.includes("rpc('convert_customer_booking_request'")&&inbox.includes('openConversion(request)')&&inbox.includes('reservation_reference'),'Reception can assign a real room and convert the request');
 assert(portal.includes("converted:'Réservation confirmée'")&&portal.includes('reservation_reference'),'Customers see the confirmed reservation reference');
+const notifications=read('supabase/migrations/20270101115227_booking_notifications.sql');
+assert(html.includes('id="customerNotificationsPanel"')&&html.includes('id="customerNotificationList"'),'Customer notification center is visible in the portal');
+assert(index.includes('id="hotelBookingNotificationsPanel"')&&index.includes('id="hotelNotificationList"'),'Hotel notification center is visible in the reservation workspace');
+assert(notifications.includes('CREATE TABLE IF NOT EXISTS public.hotel_notifications')&&notifications.includes('CREATE TABLE IF NOT EXISTS public.hotel_notification_reads'),'Notifications and per-user read receipts are stored in dedicated tables');
+assert(notifications.includes('hotel_notifications_read_scoped')&&notifications.includes('private.has_permission(\'bookings.read\')')&&notifications.includes('customer_user_id=(SELECT auth.uid())'),'Notification reads are isolated to the customer or authorized hotel staff');
+assert(notifications.includes('CREATE TRIGGER hotel_booking_requests_notify')&&notifications.includes("WHEN 'contacted'")&&notifications.includes("WHEN 'rejected'")&&notifications.includes("WHEN 'converted'")&&notifications.includes("WHEN 'cancelled'"),'Database events generate notifications for booking lifecycle changes');
+assert(notifications.includes('mark_hotel_notification_read')&&notifications.includes('ON CONFLICT(notification_id,user_id) DO NOTHING'),'Read receipts are user-scoped and idempotent');
+assert(portal.includes('loadCustomerNotifications')&&portal.includes('mark_hotel_notification_read')&&portal.includes('requestPermission'),'Customer notification list, read action and opt-in browser alerts are wired');
+assert(inbox.includes('refreshHotelBookingNotifications')&&inbox.includes('mark_hotel_notification_read')&&inbox.includes('requestPermission'),'Hotel notification list, read action and opt-in browser alerts are wired');
 console.log('PASS customer portal forms and navigation');
 console.log('PASS secure customer authentication and booking RPC integration');
 console.log('PASS customer RLS, unpublished defaults and privileged function safeguards');
