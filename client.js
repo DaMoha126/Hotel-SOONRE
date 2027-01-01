@@ -151,7 +151,8 @@ async function loadRequests(){
   const badge=el('span','badge '+request.status,statusLabels[request.status]||request.status);
   head.append(title,badge);
   card.append(head,el('p','muted',dateLabel(request.arrival)+' → '+dateLabel(request.departure)+' · '+request.guests+' voyageur(s)'),el('p','muted','Estimation : '+money(request.estimated_amount)));
-  if(request.status==='converted'&&request.reservation_reference)card.append(el('p','muted','Réservation confirmée · Référence : '+request.reservation_reference));\n  if(request.manager_note)card.append(el('p','','Message de l’hôtel : '+request.manager_note));
+  if(request.status==='converted'&&request.reservation_reference)card.append(el('p','muted','Réservation confirmée · Référence : '+request.reservation_reference));
+  if(request.manager_note)card.append(el('p','','Message de l’hôtel : '+request.manager_note));
   if(['pending','contacted'].includes(request.status)){
    const cancel=el('button','btn danger','Annuler la demande');cancel.type='button';cancel.addEventListener('click',async()=>{
     if(!confirm('Annuler cette demande ?'))return;cancel.disabled=true;
