@@ -883,6 +883,7 @@
           <button class="active" data-pc-tab="hotels"><span>◫</span> Vue générale</button>
           <button data-pc-tab="hotels"><span>▦</span> Tous les hôtels</button>
           <button data-pc-tab="users"><span>♙</span> Comptes & accès</button>
+          <button data-pc-tab="roles"><span>▣</span> Rôles & permissions</button>
         </nav>
         <div class="pc-nav-label">PRODUIT & SAAS</div>
         <nav class="pc-nav">
@@ -945,7 +946,7 @@
 
     const results = await Promise.all([
       sb.from('hotels').select('id,nom,ville,status,created_at').order('nom').limit(500),
-      sb.from('profiles').select('id,nom,email,role,actif,hotel_id').order('nom').limit(1000),
+      sb.from('profiles').select('id,nom,email,role,actif,hotel_id,custom_role_id').order('nom').limit(1000),
       sb.from('saas_plans').select('*').order('name'),
       sb.from('hotel_subscriptions').select('*').order('updated_at', {ascending:false}),
       sb.from('hotel_modules').select('*'),
