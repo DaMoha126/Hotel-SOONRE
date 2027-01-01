@@ -6576,8 +6576,35 @@ function persistLocal(){
  catch(error){window.hotelSyncPending=true;console.error('Cache indisponible',error);toast('Impossible de conserver une copie locale : exportez les données avant de fermer','danger');}
 }
 function moduleAccessible(name,write=false){
+ const user=db.currentUser;
+ if(user?.permissions&&typeof user.permissions==='object'){
+  const readMap={
+   config:'hotel_settings.read',tablesResto:'restaurant.read',reservationsResto:'restaurant.read',
+   formules:'menu.read',categoriesMenu:'menu.read',salles:'events.read',evenements:'events.read',
+   proformas:'billing_docs.read',devis:'billing_docs.read',personnel:'personnel.read',
+   magasins:'shops.read',locationsMagasin:'shops.read',pointages:'personnel.read',
+   permanences:'personnel.read',paies:'payroll.read',planComptable:'accounting.read',
+   ecritures:'accounting.read',exercices:'accounting.read',operations:'operations.read'
+  };
+  const writeMap={
+   config:['hotel_settings.update'],
+   tablesResto:['restaurant.create','restaurant.update','restaurant.delete'],
+   reservationsResto:['restaurant.create','restaurant.update','restaurant.delete'],
+   formules:['menu.catalog.manage'],categoriesMenu:['menu.catalog.manage'],
+   salles:['events.salles.manage'],evenements:['events.manage'],
+   proformas:['billing_docs.create','billing_docs.update','billing_docs.delete'],
+   devis:['billing_docs.create','billing_docs.update','billing_docs.delete'],
+   personnel:['personnel.manage'],magasins:['shops.catalog.manage'],
+   locationsMagasin:['shops.manage'],pointages:['personnel.manage'],
+   permanences:['personnel.manage'],paies:['payroll.manage'],
+   planComptable:['accounting.manage'],ecritures:['accounting.manage'],
+   exercices:['accounting.manage'],operations:['operations.manage']
+  };
+  if(!write)return hasAppPermission(readMap[name]);
+  return (writeMap[name]||[]).some(hasAppPermission);
+ }
  if(isManager())return true;
- if(db.currentUser?.role!=='Accueil / Réception')return false;
+ if(user?.role!=='Accueil / Réception')return false;
  return (write?['tablesResto','reservationsResto','evenements','proformas','devis','locationsMagasin']:['config','tablesResto','reservationsResto','formules','categoriesMenu','salles','evenements','proformas','devis','magasins','locationsMagasin']).includes(name);
 }
 function snapshotRows(){
