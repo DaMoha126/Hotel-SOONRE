@@ -623,7 +623,7 @@
     };
     const draft = $('platformPlanDraft').checked;
     if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(payload.code) || !payload.name ||
-        (!draft && (!Number.isFinite(payload.price) || payload.price < 0)) ||
+        (!draft && ($('platformPlanPrice').value === '' || !Number.isFinite(payload.price) || payload.price < 0)) ||
         !features || typeof features !== 'object' || Array.isArray(features)) {
       notify('Vérifie le code, le nom, le prix (hors brouillon) et les options JSON.', 'warning');
       return;
