@@ -609,7 +609,7 @@
   }
 
   async function renderPlatformDashboard() {
-    if (!isSuperAdmin()) return;
+    if (!isSuperAdmin() || !sb || typeof sb.from !== 'function') return;
     injectStyles();
     const page = $('page-dashboard');
     if (!page) return;
@@ -794,7 +794,7 @@
   if (typeof originalSaveHotel === 'function') {
     window.saveHotel = async function () {
       const result = await originalSaveHotel.apply(this, arguments);
-      if (isSuperAdmin() && !platformWorkspaceMode) await renderPlatformDashboard();
+      if (isSuperAdmin() && !platformWorkspaceMode && sb && typeof sb.from === 'function') await renderPlatformDashboard();
       return result;
     };
   }
