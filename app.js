@@ -123,7 +123,7 @@ async function chargerSessionUtilisateur(userId, loginTape){
   if(error || !profile || profile.actif !== true) return false;
   db.hotelId = profile.hotel_id;
   if(profile.role==='Super Administrateur'){
-    const{data:hotels,error:hotelError}=await sb.from('hotels').select('id,nom').order('nom').limit(500);
+    const{data:hotels,error:hotelError}=await sb.from('hotels').select('id,nom,ville,created_at').order('nom').limit(500);
     if(hotelError||!hotels?.length)return false;
     const selected=hotels.find(h=>h.id===localStorage.getItem('soonre-hotel:'+profile.id))||hotels.find(h=>h.id===profile.hotel_id)||hotels[0];db.hotelId=selected.id;
     setTimeout(()=>mountHotelSelector(hotels,selected.id),0);
@@ -6747,7 +6747,7 @@ let availableHotels=[],hotelCreationBusy=false;
 function canCreateHotel(){return db.currentUser?.actif===true&&db.currentUser.role==='Super Administrateur';}
 function mountHotelSelector(hotels,selected){
  if(!canCreateHotel()){document.getElementById('hotelControls')?.remove();return;}
- availableHotels=hotels.map(h=>({id:h.id,nom:h.nom})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+ availableHotels=hotels.map(h=>({id:h.id,nom:h.nom,ville:h.ville||'',created_at:h.created_at||null})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
  let controls=document.getElementById('hotelControls');
  if(!controls){controls=document.createElement('div');controls.id='hotelControls';Object.assign(controls.style,{display:'flex',flexWrap:'wrap',gap:'8px',alignItems:'center',maxWidth:'100%'});document.querySelector('.topbar').append(controls);}
  let select=document.getElementById('activeHotel');
@@ -6788,7 +6788,7 @@ async function saveHotel(event){
   const {data,error}=await callServerRPC('creer_hotel',{p_nom:nom,p_ville:ville});
   if(error){toast('Création non confirmée : '+error.message+'. Vous pouvez réessayer avec le même nom et la même ville.','danger');return;}
   if(!data?.id||!data.nom)throw new Error('Réponse du serveur incomplète');
-  const hotels=availableHotels.filter(h=>h.id!==data.id);hotels.push({id:data.id,nom:data.nom});mountHotelSelector(hotels,db.hotelId);
+  const hotels=availableHotels.filter(h=>h.id!==data.id);hotels.push({id:data.id,nom:data.nom,ville:data.ville||ville});mountHotelSelector(hotels,db.hotelId);renderPlatformDashboard();
   if(form.isConnected)closeModal();
   toast((data.created?'Hôtel créé. ':'Cet hôtel existe déjà. ')+'Sélectionnez-le dans la liste Hôtel actif.');
  }catch(error){toast('Création non confirmée : '+error.message+'. Réessayez avec les mêmes informations.','danger');}
@@ -6866,12 +6866,12 @@ function renderPlatformDashboard(){
   const matches=availableHotels.filter(h=>h.nom.toLocaleLowerCase('fr').includes(query.toLocaleLowerCase('fr')));
   if(!matches.length){const empty=platformNode('div','card',availableHotels.length?'Aucun hôtel ne correspond à cette recherche.':'Aucun hôtel accessible avec ce compte.');grid.append(empty);return;}
   matches.forEach(h=>{
-   const card=platformNode('article','platform-hotel');
+   const card=platformNode('article','platform-hotel');card.dataset.hotelId=h.id;
    const top=document.createElement('div');top.append(platformNode('div','platform-eyebrow','ÉTABLISSEMENT'),platformNode('h3','',h.nom),platformNode('div','hotel-id','Identifiant : '+h.id));
    const actions=platformNode('div','platform-hotel-actions');
    const open=platformNode('button','btn btn-primary','Ouvrir l’espace');open.type='button';open.onclick=()=>openHotelWorkspace(h.id);
    const select=platformNode('button','btn btn-ghost btn-sm','Sélectionner');select.type='button';select.onclick=()=>openHotelWorkspace(h.id);
-   actions.append(open,select);card.append(top,actions);grid.append(card);
+   const edit=platformNode('button','btn btn-ghost btn-sm','Modifier la fiche');edit.type='button';edit.onclick=()=>editPlatformHotel(h.id);actions.append(open,select,edit);card.append(top,actions);grid.append(card);
   });
  };
  search.addEventListener('input',()=>renderHotels(search.value));
@@ -6959,4 +6959,89 @@ const originalHotelDashboardRenderer=renderDashboard;
 renderDashboard=function(){
  if(canCreateHotel()){updateSyncStatus();renderPlatformDashboard();return;}
  return originalHotelDashboardRenderer();
+};
+
+
+// Gestion globale des fiches hôtels, comptes et audit (droits RLS existants).
+async function editPlatformHotel(hotelId){
+ if(!canCreateHotel())return;
+ const hotel=availableHotels.find(h=>h.id===hotelId);if(!hotel)return;
+ openModal('Modifier la fiche hôtel',`
+  <form id="platformHotelForm" onsubmit="savePlatformHotel(event,'${escapeInline(hotelId)}')">
+   <div class="form-group"><label>Nom de l’établissement *</label><input id="platformHotelName" class="form-control" maxlength="120" required value="${escapeHtml(hotel.nom)}"></div>
+   <div class="form-group"><label>Ville</label><input id="platformHotelCity" class="form-control" maxlength="80" value="${escapeHtml(hotel.ville||'')}"></div>
+   <p class="text-muted">La modification concerne uniquement l’identité de l’établissement. Les données métier et les comptes restent inchangés.</p>
+  </form>`,
+  '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="document.getElementById(\'platformHotelForm\').requestSubmit()">Enregistrer</button>');
+}
+async function savePlatformHotel(event,hotelId){
+ event.preventDefault();if(!canCreateHotel())return;
+ const form=document.getElementById('platformHotelForm');if(!form||form.dataset.busy==='1')return;
+ const nom=document.getElementById('platformHotelName').value.trim(),ville=document.getElementById('platformHotelCity').value.trim();
+ if(!nom||nom.length>120||ville.length>80){toast('Nom ou ville invalide','warning');return;}
+ form.dataset.busy='1';
+ try{
+  await queueCloudSync();if(window.hotelSyncPending||recoveryBlocked)throw new Error('Terminez la sauvegarde en attente avant de modifier une fiche hôtel.');
+  const {data,error}=await sb.from('hotels').update({nom,ville:ville||null}).eq('id',hotelId).select('id,nom,ville,created_at').single();
+  if(error)throw error;if(!data)throw new Error('Aucune fiche modifiée.');
+  availableHotels=availableHotels.map(h=>h.id===hotelId?{id:data.id,nom:data.nom,ville:data.ville||'',created_at:data.created_at||null}:h).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+  const selected=availableHotels.find(h=>h.id===db.hotelId);
+  mountHotelSelector(availableHotels,selected?.id||db.hotelId);
+  closeModal();renderPlatformDashboard();toast('Fiche hôtel mise à jour.');
+ }catch(error){toast('Modification refusée : '+(error.message||'erreur serveur'),'danger');}
+ finally{if(form.isConnected)form.dataset.busy='0';}
+}
+async function renderPlatformUsers(root){
+ const section=document.createElement('section');
+ const head=platformNode('div','platform-section-head');head.append(platformNode('h2','',"Comptes de la plateforme"));
+ const refresh=platformNode('button','btn btn-sm btn-ghost','Actualiser');refresh.type='button';refresh.onclick=()=>renderPlatformDashboard();head.append(refresh);section.append(head);
+ const tableWrap=platformNode('div','card');tableWrap.style.overflowX='auto';
+ const table=document.createElement('table');table.className='data-table';
+ const thead=document.createElement('thead');const hr=document.createElement('tr');
+ ['Utilisateur','Rôle','Hôtel','État','Action'].forEach(label=>hr.append(platformNode('th','',label)));
+ thead.append(hr);const tbody=document.createElement('tbody');tbody.append(platformNode('tr','', 'Chargement des comptes…'));table.append(thead,tbody);tableWrap.append(table);section.append(tableWrap);root.append(section);
+ try{
+  const {data,error}=await safeQuery(sb.from('profiles').select('id,nom,email,role,actif,hotel_id').order('nom').limit(500));
+  if(error)throw error;
+  const hotelsById=new Map(availableHotels.map(h=>[h.id,h.nom]));
+  tbody.replaceChildren();
+  (data||[]).forEach(user=>{
+   const tr=document.createElement('tr');
+   const identity=document.createElement('td');identity.append(platformNode('strong','',user.nom||'Compte'));if(user.email){identity.append(document.createElement('br'),platformNode('small','',user.email));}
+   const role=platformNode('td','',user.role||'—');
+   const hotel=platformNode('td','',hotelsById.get(user.hotel_id)||'Hôtel non répertorié');
+   const status=platformNode('td','',user.actif?'Actif':'Désactivé');
+   const action=document.createElement('td');
+   if(canManageProfile(user)){const edit=platformNode('button','btn btn-sm btn-ghost','Modifier');edit.type='button';edit.onclick=()=>editUser(user.id);action.append(edit);}
+   else action.textContent=user.id===db.currentUser.id?'Votre compte':'—';
+   tr.append(identity,role,hotel,status,action);tbody.append(tr);
+  });
+  if(!data?.length)tbody.append(platformNode('tr','',"Aucun compte visible."));
+ }catch(error){tbody.replaceChildren();const tr=document.createElement('tr');const td=platformNode('td','',"Impossible de charger les comptes : "+(error.message||'erreur'));td.colSpan=5;tr.append(td);tbody.append(tr);}
+}
+async function renderPlatformAudit(root){
+ const section=document.createElement('section');
+ const head=platformNode('div','platform-section-head');head.append(platformNode('h2','',"Activité et traçabilité globale"));section.append(head);
+ const wrap=platformNode('div','card');wrap.style.overflowX='auto';
+ const table=document.createElement('table');table.className='data-table';
+ const thead=document.createElement('thead'),hr=document.createElement('tr');
+ ['Date','Hôtel','Acteur','Action','Élément'].forEach(x=>hr.append(platformNode('th','',x)));thead.append(hr);
+ const tbody=document.createElement('tbody');tbody.append(platformNode('tr','',"Chargement du journal…"));table.append(thead,tbody);wrap.append(table);section.append(wrap);root.append(section);
+ try{
+  const {data,error}=await safeQuery(sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id').order('event_at',{ascending:false}).limit(30));
+  if(error)throw error;
+  const names=new Map(availableHotels.map(h=>[h.id,h.nom]));tbody.replaceChildren();
+  (data||[]).forEach(row=>{
+   const tr=document.createElement('tr');
+   const date=new Date(row.event_at);const cells=[Number.isNaN(date.getTime())?'—':date.toLocaleString('fr-FR'),names.get(row.hotel_id)||'Plateforme / hôtel inconnu',row.actor||'Système',String(row.operation||'')+' · '+String(row.table_name||''),row.entity_id||'—'];
+   cells.forEach(value=>tr.append(platformNode('td','',value)));tbody.append(tr);
+  });
+  if(!data?.length)tbody.append(platformNode('tr','',"Aucun événement enregistré."));
+ }catch(error){tbody.replaceChildren();const tr=document.createElement('tr');const td=platformNode('td','',"Journal indisponible : "+(error.message||'erreur'));td.colSpan=5;tr.append(td);tbody.append(tr);}
+}
+const renderPlatformDashboardWithDirectories=renderPlatformDashboard;
+renderPlatformDashboard=function(){
+ renderPlatformDashboardWithDirectories();
+ const root=document.querySelector('#page-dashboard .platform-admin');if(!root)return;
+ renderPlatformUsers(root);renderPlatformAudit(root);
 };
