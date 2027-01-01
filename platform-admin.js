@@ -97,6 +97,7 @@
       '.pc-content .platform-admin{max-width:1500px;margin:0 auto}.pc-content .platform-hero{border-radius:16px;background:linear-gradient(115deg,#14283e,#254c69);padding:29px 32px;min-height:155px}.pc-content .platform-hero h2{font-size:25px}.pc-content .platform-tabs{display:none}',
       '.pc-content .platform-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.pc-content .platform-stat{border-radius:13px;box-shadow:0 4px 18px #1a2d4209}.pc-content .platform-panel{margin-top:18px}.pc-content .platform-hotel,.pc-content .platform-plan{box-shadow:0 5px 20px #1a2d4208;border-color:#e7ebf0}',
       '.pc-content .platform-section-head h2{font-size:19px;color:#1b2d42}.pc-content .platform-section-head p{font-size:11px}.pc-content .platform-note{background:#eef2f6;color:#617184}',
+      '.platform-overview-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:18px 0}.platform-overview-actions{margin-top:18px;flex-wrap:wrap}.platform-audit-diff{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.platform-audit-json{max-height:320px;overflow:auto;background:#101d2d;color:#dce5ef;padding:14px;border-radius:10px;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}.platform-audit-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.platform-audit-meta p{margin:4px 0}.platform-audit-diff h4{margin:10px 0}@media(max-width:700px){.platform-audit-diff,.platform-audit-meta{grid-template-columns:1fr}}',
       '@media(max-width:900px){.pc-sidebar{width:225px;flex-basis:225px}.pc-topbar{padding:18px 20px}.pc-content{padding:20px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}',
       '@media(max-width:650px){#platformConsole{overflow:auto;display:none;flex-direction:column}body.platform-console-active #platformConsole{display:flex}.pc-sidebar{width:100%;flex:0 0 auto;padding:14px}.pc-brand{padding-bottom:13px}.pc-profile,.pc-sidebar-bottom,.pc-nav-label{display:none}.pc-nav{display:flex;overflow:auto;padding-top:12px}.pc-nav button{white-space:nowrap;width:auto;flex:0 0 auto}.pc-nav button span{display:none}.pc-topbar{align-items:flex-start;flex-direction:column;padding:16px}.pc-top-actions{width:100%;justify-content:space-between}.pc-content{padding:13px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pc-footer{padding:10px 14px;gap:10px;flex-wrap:wrap}}',
       '.platform-admin{display:grid;gap:18px}',
@@ -1036,7 +1037,7 @@
         });
       });
     });
-    page.addEventListener('click', (event) => {
+    page.onclick = (event) => {
       const button = event.target.closest('[data-action]');
       if (!button) return;
       const id = button.dataset.id;
@@ -1061,7 +1062,7 @@
         case 'setting-delete': deleteSetting(id); break;
         case 'audit-detail': auditEventModal(id); break;
       }
-    });
+    };
     const hotelSearch = $('platformHotelSearch');
     if (hotelSearch) hotelSearch.addEventListener('input', () => {
       const q = hotelSearch.value.toLocaleLowerCase('fr');
