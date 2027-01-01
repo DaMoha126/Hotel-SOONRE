@@ -54,6 +54,30 @@
     const style = document.createElement('style');
     style.id = 'platformAdminStyles';
     style.textContent = [
+      '#platformConsole{position:fixed;inset:0;z-index:1200;display:none;background:#f3f5f8;color:#172538;font-family:Inter,system-ui,sans-serif;overflow:hidden}',
+      'body.platform-console-active #platformConsole{display:flex}',
+      'body.platform-console-active #app{display:none!important}',
+      '.pc-sidebar{width:270px;flex:0 0 270px;background:#101d2d;color:#dce5ef;display:flex;flex-direction:column;padding:25px 17px 17px;overflow:auto}',
+      '.pc-brand{display:flex;align-items:center;gap:12px;padding:3px 8px 27px;border-bottom:1px solid #26364a}',
+      '.pc-brand-mark{width:39px;height:39px;border-radius:12px;background:linear-gradient(145deg,#d8b56e,#9d7940);display:grid;place-items:center;color:#142236;font-size:21px;font-weight:900}',
+      '.pc-brand strong{display:block;letter-spacing:2px;font-size:15px;color:#fff}.pc-brand small{display:block;font-size:9px;letter-spacing:1.6px;color:#90a2b7;margin-top:4px}',
+      '.pc-profile{display:flex;align-items:center;gap:11px;padding:20px 8px 22px;border-bottom:1px solid #26364a}',
+      '.pc-avatar{width:38px;height:38px;border-radius:12px;background:#29425b;color:#e9c981;display:grid;place-items:center;font-weight:800;font-size:12px}.pc-avatar.small{width:34px;height:34px;border-radius:50%}',
+      '.pc-profile strong,.pc-user-chip strong{display:block;color:#fff;font-size:12px}.pc-profile small,.pc-user-chip small{display:block;color:#91a3b7;font-size:10px;margin-top:3px}',
+      '.pc-nav-label{font-size:9px;letter-spacing:1.5px;color:#71869e;font-weight:800;padding:22px 10px 8px}',
+      '.pc-nav{display:grid;gap:4px}.pc-nav button{width:100%;border:0;background:transparent;color:#aebdce;text-align:left;padding:11px 10px;border-radius:9px;display:flex;align-items:center;gap:12px;font-size:12px;cursor:pointer;transition:.15s}',
+      '.pc-nav button span{width:19px;text-align:center;font-size:16px;color:#8ea4bc}.pc-nav button:hover,.pc-nav button.active{background:#23374d;color:#fff}.pc-nav button.active{box-shadow:inset 3px 0 #d8b56e}.pc-nav button.active span{color:#e6c57f}',
+      '.pc-sidebar-bottom{margin-top:auto;padding-top:18px}.pc-security{display:flex;align-items:center;gap:9px;padding:12px 10px;background:#192b40;border:1px solid #2a4058;border-radius:10px}.pc-security strong{display:block;font-size:10px;color:#dce5ef}.pc-security small{display:block;font-size:9px;color:#8197ae;margin-top:3px}.pc-live-dot{width:8px;height:8px;border-radius:50%;background:#58c69a;box-shadow:0 0 0 4px #58c69a22}',
+      '.pc-logout{margin-top:10px;width:100%;border:1px solid #35485e;background:transparent;color:#b7c5d3;border-radius:9px;padding:10px;text-align:left;cursor:pointer;font-size:11px}',
+      '.pc-main{min-width:0;flex:1;display:flex;flex-direction:column;overflow:auto}.pc-topbar{min-height:100px;background:#fff;border-bottom:1px solid #e5e9ef;padding:21px 34px;display:flex;justify-content:space-between;align-items:center;gap:18px}',
+      '.pc-crumb{font-size:9px;letter-spacing:1.3px;color:#8794a4;font-weight:800}.pc-crumb span{padding:0 7px;color:#c4a76c}.pc-topbar h1{margin:7px 0 3px;font-size:23px;color:#14263a;letter-spacing:-.5px}.pc-topbar p{margin:0;color:#7b8796;font-size:11px}',
+      '.pc-top-actions{display:flex;align-items:center;gap:17px}.pc-role-pill{background:#f6f0e4;color:#8d6b30;border:1px solid #e8d9b8;padding:8px 11px;border-radius:30px;font-size:9px;font-weight:900;letter-spacing:.8px;white-space:nowrap}.pc-user-chip{display:flex;align-items:center;gap:9px;padding-left:15px;border-left:1px solid #e7ebf0}.pc-user-chip strong{color:#26364a}',
+      '.pc-content{padding:27px 34px 40px;overflow:auto;flex:1}.pc-footer{padding:12px 34px;border-top:1px solid #e3e8ef;background:#fff;display:flex;justify-content:space-between;color:#98a2af;font-size:9px;letter-spacing:.8px}',
+      '.pc-content .platform-admin{max-width:1500px;margin:0 auto}.pc-content .platform-hero{border-radius:16px;background:linear-gradient(115deg,#14283e,#254c69);padding:29px 32px;min-height:155px}.pc-content .platform-hero h2{font-size:25px}.pc-content .platform-tabs{display:none}',
+      '.pc-content .platform-stats{grid-template-columns:repeat(4,minmax(0,1fr))}.pc-content .platform-stat{border-radius:13px;box-shadow:0 4px 18px #1a2d4209}.pc-content .platform-panel{margin-top:18px}.pc-content .platform-hotel,.pc-content .platform-plan{box-shadow:0 5px 20px #1a2d4208;border-color:#e7ebf0}',
+      '.pc-content .platform-section-head h2{font-size:19px;color:#1b2d42}.pc-content .platform-section-head p{font-size:11px}.pc-content .platform-note{background:#eef2f6;color:#617184}',
+      '@media(max-width:900px){.pc-sidebar{width:225px;flex-basis:225px}.pc-topbar{padding:18px 20px}.pc-content{padding:20px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}',
+      '@media(max-width:650px){#platformConsole{overflow:auto;display:none;flex-direction:column}body.platform-console-active #platformConsole{display:flex}.pc-sidebar{width:100%;flex:0 0 auto;padding:14px}.pc-brand{padding-bottom:13px}.pc-profile,.pc-sidebar-bottom,.pc-nav-label{display:none}.pc-nav{display:flex;overflow:auto;padding-top:12px}.pc-nav button{white-space:nowrap;width:auto;flex:0 0 auto}.pc-nav button span{display:none}.pc-topbar{align-items:flex-start;flex-direction:column;padding:16px}.pc-top-actions{width:100%;justify-content:space-between}.pc-content{padding:13px}.pc-content .platform-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pc-footer{padding:10px 14px;gap:10px;flex-wrap:wrap}}',
       '.platform-admin{display:grid;gap:18px}',
       '.platform-hero{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:25px;border-radius:18px;background:linear-gradient(125deg,#102b42,#174c66);color:#fff}',
       '.platform-hero h2{color:#fff;font-size:24px;margin:5px 0 8px}',
@@ -644,13 +668,78 @@
       '</div>';
   }
 
+  function ensurePlatformShell() {
+    let shell = $('platformConsole');
+    if (shell) return shell;
+    shell = document.createElement('div');
+    shell.id = 'platformConsole';
+    shell.innerHTML = `
+      <aside class="pc-sidebar">
+        <div class="pc-brand"><div class="pc-brand-mark">S</div><div><strong>SOONRÉ</strong><small>PLATFORM CONTROL</small></div></div>
+        <div class="pc-profile"><div class="pc-avatar">SA</div><div><strong id="pcUserName">Super Administrateur</strong><small>Accès plateforme</small></div></div>
+        <div class="pc-nav-label">PILOTAGE</div>
+        <nav class="pc-nav">
+          <button class="active" data-pc-tab="hotels"><span>◫</span> Vue générale</button>
+          <button data-pc-tab="hotels"><span>▦</span> Tous les hôtels</button>
+          <button data-pc-tab="users"><span>♙</span> Comptes & accès</button>
+        </nav>
+        <div class="pc-nav-label">PRODUIT & SAAS</div>
+        <nav class="pc-nav">
+          <button data-pc-tab="plans"><span>◇</span> Formules SaaS</button>
+          <button data-pc-tab="subscriptions"><span>◷</span> Abonnements</button>
+          <button data-pc-tab="modules"><span>▤</span> Modules & fonctionnalités</button>
+        </nav>
+        <div class="pc-nav-label">CONFIGURATION</div>
+        <nav class="pc-nav">
+          <button data-pc-tab="settings"><span>⚙</span> Paramètres plateforme</button>
+          <button data-pc-tab="audit"><span>⌁</span> Journal & sécurité</button>
+        </nav>
+        <div class="pc-sidebar-bottom">
+          <div class="pc-security"><span class="pc-live-dot"></span><div><strong>Console sécurisée</strong><small>Session Super Administrateur</small></div></div>
+          <button class="pc-logout" onclick="logout()">↪ Déconnexion</button>
+        </div>
+      </aside>
+      <main class="pc-main">
+        <header class="pc-topbar">
+          <div><div class="pc-crumb">HOTEL SOONRÉ <span>/</span> ADMINISTRATION CENTRALE</div><h1>Centre de commandement</h1><p>Contrôle global de la plateforme et de tous ses établissements.</p></div>
+          <div class="pc-top-actions"><span class="pc-role-pill">◆ SUPER ADMIN</span><div class="pc-user-chip"><div class="pc-avatar small">SA</div><div><strong id="pcHeaderName">Super Administrateur</strong><small>Administrateur de la plateforme</small></div></div></div>
+        </header>
+        <div class="pc-content"><div id="platformDashboardMount"></div></div>
+        <footer class="pc-footer"><span>HOTEL SOONRÉ · CONSOLE DE GESTION</span><span>Accès global · Actions journalisées</span></footer>
+      </main>`;
+    document.body.appendChild(shell);
+    shell.querySelectorAll('[data-pc-tab]').forEach((button) => {
+      button.addEventListener('click', () => {
+        shell.querySelectorAll('[data-pc-tab]').forEach((item) => item.classList.toggle('active', item === button));
+        const tab = button.dataset.pcTab;
+        const target = document.querySelector('#platformDashboardMount .platform-tabs [data-platform-tab="' + tab + '"]');
+        if (target) target.click();
+        const mount = $('platformDashboardMount');
+        if (mount) mount.scrollTo({top:0,behavior:'smooth'});
+      });
+    });
+    return shell;
+  }
+
+  function enterPlatformConsole() {
+    ensurePlatformShell();
+    document.body.classList.add('platform-console-active');
+    const name = db.currentUser?.nom || 'Super Administrateur';
+    if ($('pcUserName')) $('pcUserName').textContent = name;
+    if ($('pcHeaderName')) $('pcHeaderName').textContent = name;
+  }
+
+  function leavePlatformConsole() {
+    document.body.classList.remove('platform-console-active');
+  }
+
   async function renderPlatformDashboard() {
     if (!isSuperAdmin() || !sb || typeof sb.from !== 'function') return;
     injectStyles();
-    const page = $('page-dashboard');
+    enterPlatformConsole();
+    const page = $('platformDashboardMount');
     if (!page) return;
     const generation = ++renderGeneration;
-    page.dataset.viewMode = 'platform';
     page.innerHTML = '<div class="platform-admin"><div class="platform-hero"><div><div class="platform-eyebrow">HOTEL SOONRÉ</div><h2>Chargement du centre de contrôle…</h2><p>Récupération des données autorisées.</p></div></div></div>';
 
     const results = await Promise.all([
@@ -691,8 +780,8 @@
       note.textContent = 'Certaines sections n’ont pas pu être chargées : ' + errors.join(' · ');
       page.append(note);
     }
-    document.getElementById('pageTitle').textContent = 'Centre de contrôle';
-    document.getElementById('pageBreadcrumb').textContent = 'Administration globale de Hotel Soonré';
+    const activeNav = document.querySelector('#platformConsole [data-pc-tab].active');
+    if (activeNav) activeNav.classList.add('active');
   }
 
   function bindPlatformDashboard(page) {
@@ -748,11 +837,14 @@
   window.renderDashboard = function () {
     if (isSuperAdmin()) {
       if (platformWorkspaceMode) {
+        leavePlatformConsole();
         restoreHotelDashboardMarkup();
         return originalRenderDashboard();
       }
+      enterPlatformConsole();
       return renderPlatformDashboard();
     }
+    leavePlatformConsole();
     return originalRenderDashboard();
   };
 
@@ -768,15 +860,18 @@
       }
       platformWorkspaceMode = true;
     }
+    if (isSuperAdmin() && name === 'dashboard' && !platformWorkspaceMode) {
+      ensureReturnButton(false);
+      enterPlatformConsole();
+      renderPlatformDashboard();
+      return;
+    }
+    leavePlatformConsole();
     if (isSuperAdmin() && name === 'dashboard' && platformWorkspaceMode) {
       restoreHotelDashboardMarkup();
     }
     originalShowPage(name);
     ensureReturnButton(isSuperAdmin() && platformWorkspaceMode);
-    if (isSuperAdmin() && name === 'dashboard' && !platformWorkspaceMode) {
-      document.getElementById('pageTitle').textContent = 'Centre de contrôle';
-      document.getElementById('pageBreadcrumb').textContent = 'Administration globale de Hotel Soonré';
-    }
   };
 
   window.mountHotelSelector = function (hotels, selected) {
