@@ -449,17 +449,18 @@
 
   async function editPlatformUser(userId) {
     const { data: user, error } = await sb.from('profiles')
-      .select('id,nom,email,role,actif,hotel_id').eq('id', userId).single();
+      .select('id,nom,email,role,actif,hotel_id,custom_role_id').eq('id', userId).single();
     if (error || !user || !canManageProfile(user)) {
       notify('Tu ne peux pas modifier ce compte.', 'warning');
       return;
     }
-    const roles = ['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'];
-    const roleOptions = roles.map((role) => '<option value="' + esc(role) + '"' +
-      (role === user.role ? ' selected' : '') + '>' + esc(role) + '</option>').join('');
+    const roles = platformData.hotelRoles.filter((role) => role.hotel_id === user.hotel_id);
+    const currentRoleId = user.custom_role_id || roles.find((role) => role.is_system && role.base_role === user.role)?.id;
+    const roleOptions = roles.map((role) => '<option value="' + esc(role.id) + '"' +
+      (role.id === currentRoleId ? ' selected' : '') + '>' + esc(role.name) + ' · ' + esc(role.base_role) + '</option>').join('');
     const body = '<form id="platformEditUserForm">' +
       '<div class="form-group"><label>Nom complet</label><input id="platformEditUserName" class="form-control" maxlength="200" required value="' + esc(user.nom) + '"></div>' +
-      '<div class="form-group"><label>Rôle</label><select id="platformEditUserRole" class="form-control">' + roleOptions + '</select></div>' +
+      '<div class="form-group"><label>Rôle attribué</label><select id="platformEditUserRoleId" class="form-control" required>' + roleOptions + '</select></div>' +
       '<label><input id="platformEditUserActive" type="checkbox"' + (user.actif ? ' checked' : '') + '> Compte actif</label>' +
       '<p class="platform-muted">Hôtel : ' + esc((availableHotels || []).find((h) => h.id === user.hotel_id)?.nom || '—') + '</p></form>';
     openModal('Modifier un compte', body,
@@ -467,10 +468,10 @@
     $('platformEditUserSave').addEventListener('click', async () => {
       const button = $('platformEditUserSave');
       button.disabled = true;
-      const { error: saveError } = await callServerRPC('modifier_utilisateur', {
+      const { error: saveError } = await callServerRPC('update_profile_role', {
         p_id: user.id,
         p_nom: $('platformEditUserName').value.trim(),
-        p_role: $('platformEditUserRole').value,
+        p_role_id: $('platformEditUserRoleId').value,
         p_actif: $('platformEditUserActive').checked
       });
       button.disabled = false;
@@ -479,7 +480,7 @@
         return;
       }
       closeModal();
-      notify('Compte mis à jour.', 'success');
+      notify('Compte et rôle mis à jour.', 'success');
       await renderPlatformDashboard();
     });
   }
