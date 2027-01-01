@@ -250,6 +250,65 @@
     notify('Fiche hôtel mise à jour.', 'success');
   }
 
+  function hotelConfigModal(hotelId) {
+    const hotel = (availableHotels || []).find((item) => item.id === hotelId);
+    if (!hotel) return;
+    const row = (platformData.hotelConfigs || []).find((item) => item.hotel_id === hotelId);
+    const config = row?.data || {};
+    const fields = [
+      ['nom','Nom commercial','text'],['raison','Raison sociale','text'],
+      ['slogan','Slogan / Activités','text'],['adresse','Adresse','text'],
+      ['ville','Ville','text'],['tel','Téléphone(s)','text'],
+      ['email','Adresse(s) e-mail','email'],['site','Site web','url'],
+      ['nif','NIF / IFU','text'],['rccm','RCCM','text'],
+      ['agrement','Agrément','text'],['bcb','Compte bancaire (BCB)','text'],
+      ['tva','TVA (%)','number'],['devise','Devise','text'],
+      ['seuilRemise','Tarif négociable dès (jours)','number']
+    ];
+    const body = '<form id="platformHotelConfigForm"><div class="platform-modal-grid">' +
+      fields.map(([key,label,type]) => '<div class="form-group"><label for="platformHotelCfg_' + key + '">' + esc(label) + '</label>' +
+        '<input id="platformHotelCfg_' + key + '" data-config-key="' + key + '" type="' + type + '" class="form-control" ' +
+        (type === 'number' ? 'min="0" step="0.01" ' : '') +
+        'value="' + esc(config[key] ?? (key === 'tva' ? 18 : key === 'devise' ? 'FCFA' : key === 'seuilRemise' ? 5 : '')) + '"></div>').join('') +
+      '</div><p class="platform-note">Ces informations sont celles utilisées dans les documents et paramètres de cet hôtel. Les changements sont enregistrés dans son espace sans changer l’hôtel actuellement ouvert.</p></form>';
+    openModal('Configuration complète · ' + (hotel.nom || 'Hôtel'), body,
+      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformHotelConfigSave">Enregistrer la configuration</button>');
+    $('platformHotelConfigSave').addEventListener('click', async () => {
+      const form = $('platformHotelConfigForm');
+      const next = {...config};
+      form.querySelectorAll('[data-config-key]').forEach((input) => {
+        const key = input.dataset.configKey;
+        next[key] = input.type === 'number' ? Number(input.value) : input.value.trim();
+      });
+      if (!next.nom || !next.raison || !Number.isFinite(next.tva) || next.tva < 0 || next.tva > 100 ||
+          !Number.isFinite(next.seuilRemise) || next.seuilRemise < 0) {
+        notify('Vérifie le nom commercial, la raison sociale, la TVA et le seuil de remise.', 'warning');
+        return;
+      }
+      if (next.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(next.email)) {
+        notify('L’adresse e-mail du contact est invalide.', 'warning');
+        return;
+      }
+      const button = $('platformHotelConfigSave');
+      button.disabled = true;
+      const payload = {
+        id: row?.id || hotelId + ':config',
+        hotel_id: hotelId,
+        name: 'config',
+        data: next
+      };
+      const {error} = await sb.from('app_collections').upsert(payload, {onConflict:'id'});
+      button.disabled = false;
+      if (error) {
+        notify('Configuration non enregistrée : ' + error.message, 'danger');
+        return;
+      }
+      closeModal();
+      notify('Configuration de ' + hotel.nom + ' mise à jour.', 'success');
+      await renderPlatformDashboard();
+    });
+  }
+
   function createUserModal() {
     const hotelOptions = (availableHotels || []).map((hotel) =>
       '<option value="' + esc(hotel.id) + '"' + (hotel.id === db.hotelId ? ' selected' : '') + '>' +
@@ -544,7 +603,7 @@
     await renderPlatformDashboard();
   }
 
-  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[]};
+  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[]};
 
   function buildPlatformHtml(data) {
     const hotelById = Object.fromEntries(data.hotels.map((hotel) => [hotel.id, hotel]));
@@ -567,7 +626,8 @@
       '<div><span class="badge ' + statusClass(hotel.status) + '">' + esc(statusLabel(hotel.status)) + '</span></div>' +
       '<div class="platform-actions">' +
       '<button class="btn btn-primary btn-sm" data-action="hotel-open" data-id="' + esc(hotel.id) + '">Ouvrir l’espace</button>' +
-      '<button class="btn btn-ghost btn-sm" data-action="hotel-edit" data-id="' + esc(hotel.id) + '">Modifier</button>' +
+      '<button class="btn btn-ghost btn-sm" data-action="hotel-config" data-id="' + esc(hotel.id) + '">Configuration complète</button>' +
+      '<button class="btn btn-ghost btn-sm" data-action="hotel-edit" data-id="' + esc(hotel.id) + '">Fiche rapide</button>' +
       '<button class="btn btn-ghost btn-sm" data-action="hotel-modules" data-id="' + esc(hotel.id) + '">Modules</button>' +
       '<button class="btn btn-ghost btn-sm" data-action="hotel-subscription" data-id="' + esc(hotel.id) + '">Abonnement</button>' +
       '</div></article>'
@@ -749,10 +809,11 @@
       sb.from('hotel_subscriptions').select('*').order('updated_at', {ascending:false}),
       sb.from('hotel_modules').select('*'),
       sb.from('platform_settings').select('*').order('key'),
-      sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id').order('event_at', {ascending:false}).limit(100)
+      sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id').order('event_at', {ascending:false}).limit(100),
+      sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config')
     ]);
     if (generation !== renderGeneration || !isSuperAdmin()) return;
-    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal'];
+    const labels = ['hôtels','utilisateurs','formules','abonnements','modules','paramètres','journal','configurations des hôtels'];
     const errors = results.map((result, index) => result.error ? labels[index] + ' : ' + result.error.message : null).filter(Boolean);
     if (results[0].error || results[1].error) {
       page.innerHTML = '<div class="card"><h3>Chargement incomplet</h3><p>' + esc(errors.join(' · ')) + '</p><button class="btn btn-primary" id="platformRetry">Réessayer</button></div>';
@@ -763,7 +824,7 @@
       hotels: results[0].data || [], profiles: results[1].data || [],
       plans: results[2].data || [], subscriptions: results[3].data || [],
       modules: results[4].data || [], settings: results[5].data || [],
-      audit: results[6].data || []
+      audit: results[6].data || [], hotelConfigs: results[7].data || []
     };
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
@@ -800,6 +861,7 @@
       switch (button.dataset.action) {
         case 'hotel-create': openHotelModal(); break;
         case 'hotel-open': openHotelWorkspace(id); break;
+        case 'hotel-config': hotelConfigModal(id); break;
         case 'hotel-edit': hotelEditModal(id); break;
         case 'hotel-modules': modulesModal(id); break;
         case 'hotel-subscription': subscriptionModal(id); break;
