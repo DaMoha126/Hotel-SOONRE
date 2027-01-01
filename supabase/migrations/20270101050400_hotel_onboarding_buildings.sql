@@ -28,37 +28,42 @@ BEGIN
      OR clean_name ~ '[[:cntrl:]]' OR clean_city ~ '[[:cntrl:]]' THEN
     RAISE EXCEPTION 'Nom ou ville invalide' USING ERRCODE='23514';
   END IF;
-  IF p_buildings IS NULL OR jsonb_typeof(p_buildings) <> 'array'
-     OR jsonb_array_length(p_buildings) > 30 THEN
-    RAISE EXCEPTION 'Configuration des bâtiments invalide (30 maximum)' USING ERRCODE='23514';
+  IF p_buildings IS NULL OR jsonb_typeof(p_buildings) IS DISTINCT FROM 'array' THEN
+    RAISE EXCEPTION 'Configuration des bâtiments invalide' USING ERRCODE='23514';
+  END IF;
+  IF jsonb_array_length(p_buildings) > 30 THEN
+    RAISE EXCEPTION '30 bâtiments maximum lors de la création' USING ERRCODE='23514';
   END IF;
 
-  -- Validate the complete structure before creating anything.
-  IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(p_buildings) b
-    WHERE jsonb_typeof(b) <> 'object'
-       OR length(btrim(coalesce(b->>'name',''))) NOT BETWEEN 1 AND 120
-       OR jsonb_typeof(b->'floors') <> 'array'
-       OR jsonb_array_length(b->'floors') NOT BETWEEN 1 AND 100
-  ) THEN
-    RAISE EXCEPTION 'Chaque bâtiment doit avoir un nom et au moins un étage (100 maximum)' USING ERRCODE='23514';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM jsonb_array_elements(p_buildings) b
-    GROUP BY lower(btrim(b->>'name')) HAVING count(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'Les noms des bâtiments doivent être uniques' USING ERRCODE='23514';
-  END IF;
+  -- Validate the complete structure sequentially; malformed JSON never reaches casts.
   FOR building_item IN SELECT value FROM jsonb_array_elements(p_buildings) LOOP
-    IF EXISTS (
-      SELECT 1 FROM jsonb_array_elements(building_item->'floors') f
-      WHERE jsonb_typeof(f) <> 'object'
-         OR length(btrim(coalesce(f->>'name',''))) NOT BETWEEN 1 AND 100
-         OR coalesce(f->>'level_number','') !~ '^-?[0-9]+$'
-         OR (f->>'level_number')::integer NOT BETWEEN -5 AND 200
-    ) THEN
-      RAISE EXCEPTION 'Nom ou numéro de niveau invalide' USING ERRCODE='23514';
+    IF jsonb_typeof(building_item) IS DISTINCT FROM 'object'
+       OR length(btrim(coalesce(building_item->>'name',''))) NOT BETWEEN 1 AND 120 THEN
+      RAISE EXCEPTION 'Chaque bâtiment doit avoir un nom valide' USING ERRCODE='23514';
     END IF;
+    IF jsonb_typeof(building_item->'floors') IS DISTINCT FROM 'array' THEN
+      RAISE EXCEPTION 'Les étages doivent être fournis sous forme de liste' USING ERRCODE='23514';
+    END IF;
+    IF jsonb_array_length(building_item->'floors') NOT BETWEEN 1 AND 100 THEN
+      RAISE EXCEPTION 'Chaque bâtiment doit avoir entre 1 et 100 étages' USING ERRCODE='23514';
+    END IF;
+    IF length(coalesce(building_item->>'code','')) > 30
+       OR length(coalesce(building_item->>'description','')) > 500 THEN
+      RAISE EXCEPTION 'Code ou description du bâtiment trop long' USING ERRCODE='23514';
+    END IF;
+    FOR floor_item IN SELECT value FROM jsonb_array_elements(building_item->'floors') LOOP
+      IF jsonb_typeof(floor_item) IS DISTINCT FROM 'object'
+         OR length(btrim(coalesce(floor_item->>'name',''))) NOT BETWEEN 1 AND 100 THEN
+        RAISE EXCEPTION 'Chaque étage doit avoir un nom valide' USING ERRCODE='23514';
+      END IF;
+      IF coalesce(floor_item->>'level_number','') !~ '^-?[0-9]+$' THEN
+        RAISE EXCEPTION 'Le niveau numérique de chaque étage est obligatoire' USING ERRCODE='23514';
+      END IF;
+      floor_level := (floor_item->>'level_number')::integer;
+      IF floor_level NOT BETWEEN -5 AND 200 THEN
+        RAISE EXCEPTION 'Le niveau numérique doit être compris entre -5 et 200' USING ERRCODE='23514';
+      END IF;
+    END LOOP;
     IF EXISTS (
       SELECT 1 FROM jsonb_array_elements(building_item->'floors') f
       GROUP BY (f->>'level_number')::integer HAVING count(*) > 1
@@ -66,6 +71,13 @@ BEGIN
       RAISE EXCEPTION 'Un bâtiment ne peut pas avoir deux étages au même niveau numérique' USING ERRCODE='23514';
     END IF;
   END LOOP;
+
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(p_buildings) b
+    GROUP BY lower(btrim(b->>'name')) HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Les noms des bâtiments doivent être uniques' USING ERRCODE='23514';
+  END IF;
 
   -- A retry after a lost response never overwrites an existing hotel layout.
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
