@@ -41,7 +41,7 @@ AS $$
         'stock_movements.read','stock_movements.create','stock_movements.update','stock_movements.delete',
         'audit.read','messaging.read','messaging.send','users.read','users.manage',
         'hotel_settings.read','hotel_settings.update','personnel.read','personnel.manage',
-        'shops.read','shops.manage','events.read','events.manage','payroll.read','payroll.manage',
+        'shops.read','shops.manage','shops.catalog.manage','events.read','events.manage','events.salles.manage','menu.catalog.manage','payroll.read','payroll.manage',
         'backup.manage','housekeeping.update','accounting.read','accounting.manage','reports.read',
         'finance.direct_payment_update'
       ]
@@ -155,13 +155,23 @@ BEGIN
   IF module_name IS NULL OR action_name NOT IN ('read','create','update','delete') THEN
     RETURN false;
   END IF;
-  IF p_name IN ('formules','categoriesMenu','salles','magasins') AND private.mon_role()='Accueil / Réception' THEN
-    RETURN action_name='read' AND private.has_permission(module_name||'.read');
-  END IF;
   IF p_name='config' AND action_name IN ('create','delete') THEN RETURN false; END IF;
-  IF p_name IN ('pointages','permanences','personnel','paies') THEN
-    IF action_name='read' THEN RETURN private.has_permission(module_name||'.read'); END IF;
-    RETURN private.has_permission(module_name||'.manage');
+  IF p_name IN ('formules','categoriesMenu') AND action_name<>'read' THEN
+    RETURN private.has_permission('menu.catalog.manage');
+  END IF;
+  IF p_name='salles' AND action_name<>'read' THEN
+    RETURN private.has_permission('events.salles.manage');
+  END IF;
+  IF p_name='magasins' AND action_name<>'read' THEN
+    RETURN private.has_permission('shops.catalog.manage');
+  END IF;
+  IF p_name IN ('personnel','pointages','permanences') THEN
+    IF action_name='read' THEN RETURN private.has_permission('personnel.read'); END IF;
+    RETURN private.has_permission('personnel.manage');
+  END IF;
+  IF p_name='paies' THEN
+    IF action_name='read' THEN RETURN private.has_permission('payroll.read'); END IF;
+    RETURN private.has_permission('payroll.manage');
   END IF;
   IF p_name IN ('planComptable','ecritures','exercices') THEN
     IF action_name='read' THEN RETURN private.has_permission('accounting.read'); END IF;
@@ -251,6 +261,7 @@ USING ((SELECT private.is_super_admin()) OR (hotel_id=(SELECT private.mon_hotel_
 CREATE POLICY rbac_messages_read ON public.hotel_messages FOR SELECT TO authenticated
 USING (hotel_id=(SELECT private.mon_hotel_id()) AND (SELECT private.has_permission('messaging.read')));
 
+DROP POLICY IF EXISTS read_profile ON public.profiles;
 CREATE POLICY rbac_profiles_read ON public.profiles FOR SELECT TO authenticated
 USING (
   id=(SELECT auth.uid())
@@ -302,7 +313,7 @@ DECLARE saved_id uuid; existing public.hotel_roles%rowtype; allowed text[]:=ARRA
 'stock_movements.read','stock_movements.create','stock_movements.update','stock_movements.delete',
 'audit.read','messaging.read','messaging.send','users.read','users.manage',
 'hotel_settings.read','hotel_settings.update','personnel.read','personnel.manage',
-'shops.read','shops.manage','events.read','events.manage','payroll.read','payroll.manage',
+'shops.read','shops.manage','shops.catalog.manage','events.read','events.manage','events.salles.manage','menu.catalog.manage','payroll.read','payroll.manage',
 'backup.manage','housekeeping.update','accounting.read','accounting.manage','reports.read',
 'finance.direct_payment_update'];
 BEGIN
