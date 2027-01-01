@@ -39,7 +39,7 @@ console.log('PASS secure customer authentication and booking RPC integration');
 console.log('PASS customer RLS, unpublished defaults and privileged function safeguards');
 console.log('PASS hotel listing management and manager request inbox permissions');
 
-const notificationReadHardening=read('supabase/migrations/20270101120000_notification_read_invoker_rls.sql');
+const notificationReadHardening=read('supabase/migrations/20270101121155_notification_read_invoker_rls.sql');
 assert(notificationReadHardening.includes('CREATE POLICY hotel_notification_reads_insert_own')&&notificationReadHardening.includes('user_id = (SELECT auth.uid())'),'Notification read receipts can only be inserted for the signed-in user');
 assert(notificationReadHardening.includes('FROM public.hotel_notifications n')&&notificationReadHardening.includes('WHERE n.id = notification_id'),'Read receipt insert policy requires an existing notification visible under notification RLS');
 assert(notificationReadHardening.includes('SECURITY INVOKER')&&notificationReadHardening.includes('GRANT INSERT ON public.hotel_notification_reads TO authenticated'),'Read receipt RPC relies on RLS instead of SECURITY DEFINER');
