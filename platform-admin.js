@@ -27,6 +27,26 @@
     ['parametres', 'Paramètres']
   ];
 
+  const ROLE_PERMISSION_GROUPS = [
+    ['Tableau de bord',[['dashboard.view','Voir le tableau de bord']]],
+    ['Réservations',[['bookings.read','Consulter'],['bookings.create','Créer'],['bookings.update','Modifier'],['bookings.delete','Supprimer'],['bookings.checkin','Effectuer check-in / check-out']]],
+    ['Chambres',[['rooms.read','Consulter'],['rooms.create','Créer'],['rooms.update','Modifier'],['rooms.delete','Supprimer'],['rooms.status.update','Changer le statut'],['rooms.manage_rates','Modifier tarifs et caractéristiques']]],
+    ['Clients',[['clients.read','Consulter'],['clients.create','Créer'],['clients.update','Modifier'],['clients.delete','Supprimer']]],
+    ['Restauration',[['restaurant.read','Consulter'],['restaurant.create','Créer'],['restaurant.update','Modifier'],['restaurant.delete','Supprimer'],['restaurant.collect','Encaisser']]],
+    ['Menus & formules',[['menu.read','Consulter le menu'],['menu.create','Créer'],['menu.update','Modifier'],['menu.delete','Supprimer'],['menu.catalog.manage','Gérer formules et catégories']]],
+    ['Facturation',[['invoices.read','Consulter les factures'],['invoices.create','Créer / facturer'],['invoices.update','Modifier'],['invoices.delete','Supprimer'],['invoices.collect','Encaisser'],['billing_docs.read','Consulter devis et proformas'],['billing_docs.create','Créer devis et proformas'],['billing_docs.update','Modifier devis et proformas'],['billing_docs.delete','Supprimer devis et proformas']]],
+    ['Caisse',[['cash.read','Consulter'],['cash.create','Créer'],['cash.update','Modifier'],['cash.delete','Supprimer'],['cash_sessions.read','Consulter les sessions'],['cash_sessions.create','Ouvrir une session'],['cash_sessions.update','Modifier / fermer une session'],['cash_sessions.delete','Supprimer une session'],['finance.direct_payment_update','Modifier directement les paiements']]],
+    ['Dépenses',[['expenses.read','Consulter'],['expenses.create','Créer'],['expenses.update','Modifier'],['expenses.delete','Supprimer']]],
+    ['Stock',[['stock.read','Consulter'],['stock.create','Créer'],['stock.update','Modifier'],['stock.delete','Supprimer'],['stock_movements.read','Consulter les mouvements'],['stock_movements.create','Créer un mouvement'],['stock_movements.update','Modifier un mouvement'],['stock_movements.delete','Supprimer un mouvement']]],
+    ['Personnel & paie',[['personnel.read','Consulter le personnel'],['personnel.manage','Gérer personnel et pointages'],['payroll.read','Consulter la paie'],['payroll.manage','Gérer la paie']]],
+    ['Salles & événements',[['events.read','Consulter'],['events.manage','Gérer les événements'],['events.salles.manage','Gérer les salles']]],
+    ['Magasins',[['shops.read','Consulter'],['shops.manage','Gérer locations et contrats'],['shops.catalog.manage','Gérer les magasins']]],
+    ['Messagerie',[['messaging.read','Lire les discussions'],['messaging.send','Envoyer des messages']]],
+    ['Administration hôtel',[['hotel_settings.read','Consulter les paramètres'],['hotel_settings.update','Modifier les paramètres'],['users.read','Consulter les comptes'],['users.manage','Gérer les comptes']]],
+    ['Contrôle & rapports',[['audit.read','Consulter le journal'],['reports.read','Consulter les rapports'],['backup.manage','Gérer les sauvegardes'],['housekeeping.update','Suivi ménage'],['accounting.read','Consulter la comptabilité'],['accounting.manage','Gérer la comptabilité']]]
+  ];
+  const HOTEL_BASE_ROLES = ['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'];
+
   const $ = (id) => document.getElementById(id);
   const isSuperAdmin = () => typeof canCreateHotel === 'function' && canCreateHotel();
   const esc = (value) => typeof escapeHtml === 'function'
@@ -603,7 +623,7 @@
     await renderPlatformDashboard();
   }
 
-  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[]};
+  let platformData = {hotels:[],profiles:[],plans:[],subscriptions:[],modules:[],settings:[],audit:[],hotelConfigs:[],hotelRoles:[]};
 
   function buildPlatformHtml(data) {
     const hotelById = Object.fromEntries(data.hotels.map((hotel) => [hotel.id, hotel]));
