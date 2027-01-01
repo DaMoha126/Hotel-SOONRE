@@ -278,6 +278,45 @@ $$;
 REVOKE ALL ON FUNCTION public.get_platform_usage() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_platform_usage() TO authenticated;
 
+CREATE OR REPLACE FUNCTION public.get_my_hotel_capacity()
+RETURNS TABLE (
+  hotel_id uuid,
+  rooms_count bigint,
+  active_users_count bigint,
+  room_limit integer,
+  user_limit integer
+)
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $
+DECLARE
+  target_hotel uuid;
+BEGIN
+  IF auth.uid() IS NULL OR NOT private.has_permission('hotel_settings.read') THEN
+    RAISE EXCEPTION 'Permission de consultation des limites refusée'
+      USING ERRCODE = '42501';
+  END IF;
+
+  target_hotel := private.mon_hotel_id();
+  IF target_hotel IS NULL THEN
+    RETURN;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    target_hotel,
+    (SELECT count(*) FROM public.chambres AS room WHERE room.hotel_id = target_hotel),
+    (SELECT count(*) FROM public.profiles AS profile WHERE profile.hotel_id = target_hotel AND profile.actif IS TRUE),
+    private.get_hotel_resource_limit(target_hotel, 'rooms'),
+    private.get_hotel_resource_limit(target_hotel, 'users');
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.get_my_hotel_capacity() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_my_hotel_capacity() TO authenticated;
+
 COMMENT ON TABLE public.saas_limit_overrides IS
   'Audited Super Admin exceptions for hotel room/user caps. A NULL limit_value means unlimited while the override is active. Buildings are intentionally excluded until a dedicated building registry exists.';
 COMMENT ON FUNCTION public.get_platform_usage() IS
