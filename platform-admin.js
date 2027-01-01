@@ -59,12 +59,22 @@
   const dateLabel = (value) => value ? new Date(value).toLocaleDateString('fr-FR') : '—';
   const statusLabel = (status) => ({
     active: 'Actif', pending: 'En attente', suspended: 'Suspendu',
-    trial: 'Essai', past_due: 'En retard', cancelled: 'Résilié'
+    trial: 'Essai', past_due: 'En retard', cancelled: 'Résilié', expired: 'Expiré'
   }[status] || status || '—');
   const statusClass = (status) => ({
     active: 'badge-success', trial: 'badge-info', pending: 'badge-warning',
-    past_due: 'badge-warning', suspended: 'badge-danger', cancelled: 'badge-neutral'
+    past_due: 'badge-warning', suspended: 'badge-danger', cancelled: 'badge-neutral', expired: 'badge-danger'
   }[status] || 'badge-neutral');
+
+  const endOfDayIso = (value) => value ? new Date(value + 'T23:59:59.999Z').toISOString() : null;
+
+  const effectiveSubscriptionStatus = (sub) => {
+    if (!sub) return 'pending';
+    if (['cancelled','suspended','expired'].includes(sub.status)) return sub.status;
+    const expiry = sub.status === 'trial' ? sub.trial_ends_at : sub.current_period_end;
+    if (expiry && new Date(expiry).getTime() < Date.now()) return 'expired';
+    return sub.status;
+  };
 
   function notify(message, type) {
     if (typeof toast === 'function') toast(message, type || 'info');
@@ -633,15 +643,16 @@
     await renderPlatformDashboard();
   }
 
-  function paymentModal(paymentId) {
+  function paymentModal(paymentId, defaults) {
     const record = (platformData.paymentRecords || []).find((item) => item.id === paymentId) || null;
+    const values = record || defaults || {};
     const hotelOptions = (platformData.hotels || []).map((hotel) =>
-      '<option value="' + esc(hotel.id) + '"' + (hotel.id === record?.hotel_id ? ' selected' : '') + '>' + esc(hotel.nom) + '</option>'
+      '<option value="' + esc(hotel.id) + '"' + (hotel.id === values?.hotel_id ? ' selected' : '') + '>' + esc(hotel.nom) + '</option>'
     ).join('');
     const subOptions = ['<option value="">Aucun abonnement associé</option>'].concat(
       (platformData.subscriptions || []).map((sub) => {
         const hotel = (platformData.hotels || []).find((item) => item.id === sub.hotel_id);
-        return '<option value="' + esc(sub.id) + '"' + (sub.id === record?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(sub.status) + '</option>';
+        return '<option value="' + esc(sub.id) + '"' + (sub.id === values?.subscription_id ? ' selected' : '') + '>' + esc(hotel?.nom || 'Hôtel') + ' · ' + esc(sub.status) + '</option>';
       })
     ).join('');
     const labels = {pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'};
@@ -649,16 +660,18 @@
     const body = '<form id="platformPaymentForm">' +
       '<div class="form-group"><label>Hôtel</label><select id="platformPaymentHotel" class="form-control" required>' + hotelOptions + '</select></div>' +
       '<div class="form-group"><label>Abonnement associé</label><select id="platformPaymentSubscription" class="form-control">' + subOptions + '</select></div>' +
-      '<div class="platform-modal-grid"><div class="form-group"><label>Montant</label><input id="platformPaymentAmount" type="number" min="0.01" step="0.01" class="form-control" required value="' + esc(record?.amount ?? '') + '"></div>' +
+      '<div class="platform-modal-grid"><div class="form-group"><label>Montant</label><input id="platformPaymentAmount" type="number" min="0.01" step="0.01" class="form-control" required value="' + esc(values?.amount ?? '') + '"></div>' +
       '<div class="form-group"><label>Devise</label><select id="platformPaymentCurrency" class="form-control"><option value="XOF">FCFA (XOF)</option><option value="EUR">EUR</option><option value="USD">USD</option></select></div>' +
-      '<div class="form-group"><label>Statut</label><select id="platformPaymentStatus" class="form-control">' + Object.keys(labels).map((key) => '<option value="' + key + '"' + (key === (record?.status || 'pending') ? ' selected' : '') + '>' + labels[key] + '</option>').join('') + '</select></div>' +
-      '<div class="form-group"><label>Mode déclaré</label><select id="platformPaymentMethod" class="form-control">' + Object.keys(methods).map((key) => '<option value="' + key + '"' + (key === (record?.payment_method || 'manual') ? ' selected' : '') + '>' + methods[key] + '</option>').join('') + '</select></div>' +
-      '<div class="form-group"><label>Échéance</label><input id="platformPaymentDue" type="date" class="form-control" value="' + esc(record?.due_at || '') + '"></div>' +
-      '<div class="form-group"><label>Date du règlement confirmé</label><input id="platformPaymentPaidAt" type="date" class="form-control" value="' + esc(record?.paid_at ? record.paid_at.slice(0,10) : '') + '"></div></div>' +
-      '<div class="form-group"><label>Référence / reçu</label><input id="platformPaymentReference" maxlength="160" class="form-control" value="' + esc(record?.reference || '') + '"></div>' +
-      '<div class="form-group"><label>Notes administratives</label><textarea id="platformPaymentNotes" class="form-control" rows="3">' + esc(record?.notes || '') + '</textarea></div></form>';
+      '<div class="form-group"><label>Statut</label><select id="platformPaymentStatus" class="form-control">' + Object.keys(labels).map((key) => '<option value="' + key + '"' + (key === (values?.status || 'pending') ? ' selected' : '') + '>' + labels[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Mode déclaré</label><select id="platformPaymentMethod" class="form-control">' + Object.keys(methods).map((key) => '<option value="' + key + '"' + (key === (values?.payment_method || 'manual') ? ' selected' : '') + '>' + methods[key] + '</option>').join('') + '</select></div>' +
+      '<div class="form-group"><label>Échéance</label><input id="platformPaymentDue" type="date" class="form-control" value="' + esc(values?.due_at || '') + '"></div>' +
+      '<div class="form-group"><label>Date du règlement confirmé</label><input id="platformPaymentPaidAt" type="date" class="form-control" value="' + esc(values?.paid_at ? values.paid_at.slice(0,10) : '') + '"></div></div>' +
+      '<div class="form-group"><label>Référence / reçu</label><input id="platformPaymentReference" maxlength="160" class="form-control" value="' + esc(values?.reference || '') + '"></div>' +
+      '<div class="form-group"><label>Notes administratives</label><textarea id="platformPaymentNotes" class="form-control" rows="3">' + esc(values?.notes || '') + '</textarea></div></form>';
     openModal(record ? 'Modifier un paiement' : 'Enregistrer un paiement confirmé', body, '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformPaymentSave">Enregistrer</button>');
-    $('platformPaymentCurrency').value = record?.currency || 'XOF';
+    $('platformPaymentHotel').value = values?.hotel_id || '';
+    $('platformPaymentSubscription').value = values?.subscription_id || '';
+    $('platformPaymentCurrency').value = values?.currency || 'XOF';
     $('platformPaymentSave').addEventListener('click', async () => {
       const amount = Number($('platformPaymentAmount').value);
       const status = $('platformPaymentStatus').value;
@@ -683,7 +696,7 @@
         (plan.id === sub?.plan_id ? ' selected' : '') + '>' + esc(plan.name) + ' — ' +
         esc(money(plan.price, plan.currency)) + '</option>')
     ).join('');
-    const statuses = ['trial','active','past_due','suspended','cancelled'];
+    const statuses = ['trial','active','past_due','suspended','cancelled','expired'];
     const body = '<form id="platformSubscriptionForm">' +
       '<p class="platform-muted">Établissement : ' + esc(hotel?.nom || '—') + '</p>' +
       '<div class="form-group"><label>Formule</label><select id="platformSubscriptionPlan" class="form-control">' + options + '</select></div>' +
@@ -693,16 +706,24 @@
       '<div class="platform-modal-grid"><div class="form-group"><label>Fin de l’essai</label><input id="platformTrialEnd" type="date" class="form-control" value="' + esc(sub?.trial_ends_at ? sub.trial_ends_at.slice(0,10) : '') + '"></div>' +
       '<div class="form-group"><label>Fin de période</label><input id="platformPeriodEnd" type="date" class="form-control" value="' + esc(sub?.current_period_end ? sub.current_period_end.slice(0,10) : '') + '"></div></div>' +
       '<div class="form-group"><label>Notes administratives</label><textarea id="platformSubscriptionNotes" class="form-control" rows="3">' + esc(sub?.notes || '') + '</textarea></div></form>';
+    const selectedPlan = (platformData.plans || []).find((plan) => plan.id === sub?.plan_id);
     openModal('Gérer l’abonnement', body,
-      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformSubscriptionSave">Enregistrer</button>');
+      '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button>' +
+      (sub ? '<button class="btn btn-ghost" id="platformSubscriptionPayment">Enregistrer un paiement</button>' : '') +
+      '<button class="btn btn-primary" id="platformSubscriptionSave">Enregistrer</button>');
+    if (sub) $('platformSubscriptionPayment').addEventListener('click', () => {
+      closeModal();
+      paymentModal(null, {hotel_id:hotelId,subscription_id:sub.id,amount:selectedPlan?.price ?? '',currency:selectedPlan?.currency || 'XOF',due_at:sub.current_period_end ? sub.current_period_end.slice(0,10) : ''});
+    });
     $('platformSubscriptionSave').addEventListener('click', async () => {
       const payload = {
         hotel_id: hotelId,
         plan_id: $('platformSubscriptionPlan').value || null,
         status: $('platformSubscriptionStatus').value,
-        trial_ends_at: $('platformTrialEnd').value || null,
-        current_period_end: $('platformPeriodEnd').value || null,
+        trial_ends_at: endOfDayIso($('platformTrialEnd').value),
+        current_period_end: endOfDayIso($('platformPeriodEnd').value),
         notes: $('platformSubscriptionNotes').value.trim(),
+        updated_at: new Date().toISOString(),
         updated_by: db.currentUser?.id || null
       };
       if (sub) { payload.id = sub.id; payload.started_at = sub.started_at; }
@@ -810,9 +831,9 @@
     const activeHotels = data.hotels.filter((hotel) => hotel.status === 'active').length;
     const suspendedHotels = data.hotels.filter((hotel) => hotel.status === 'suspended').length;
     const activeUsers = data.profiles.filter((user) => user.actif).length;
-    const activeSubs = data.subscriptions.filter((sub) => sub.status === 'active').length;
+    const activeSubs = data.subscriptions.filter((sub) => effectiveSubscriptionStatus(sub) === 'active').length;
     const mrr = data.subscriptions.reduce((sum, sub) => {
-      if (sub.status !== 'active') return sum;
+      if (effectiveSubscriptionStatus(sub) !== 'active') return sum;
       const plan = planById[sub.plan_id];
       if (!plan || plan.currency !== 'XOF') return sum;
       return sum + Number(plan.price || 0) / (plan.billing_interval === 'yearly' ? 12 : 1);
@@ -879,9 +900,11 @@
     const subscriptionRows = data.hotels.map((hotel) => {
       const sub = data.subscriptions.find((item) => item.hotel_id === hotel.id);
       const plan = sub ? planById[sub.plan_id] : null;
+      const effectiveStatus = effectiveSubscriptionStatus(sub);
+      const expiryDate = sub?.status === 'trial' ? sub?.trial_ends_at : sub?.current_period_end;
       return '<tr><td><strong>' + esc(hotel.nom) + '</strong></td><td>' + esc(plan?.name || 'Non attribuée') + '</td>' +
-        '<td><span class="badge ' + statusClass(sub?.status || 'pending') + '">' + esc(statusLabel(sub?.status || 'Non configuré')) + '</span></td>' +
-        '<td>' + dateLabel(sub?.current_period_end) + '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-subscription" data-id="' + esc(hotel.id) + '">Gérer</button></td></tr>';
+        '<td><span class="badge ' + statusClass(effectiveStatus) + '">' + esc(statusLabel(effectiveStatus)) + '</span></td>' +
+        '<td>' + dateLabel(expiryDate) + '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-subscription" data-id="' + esc(hotel.id) + '">Gérer</button></td></tr>';
     }).join('');
 
     const moduleRows = data.hotels.map((hotel) => {
