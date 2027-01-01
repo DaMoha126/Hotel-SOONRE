@@ -402,22 +402,35 @@
   }
 
   function createUserModal() {
+    const selectedHotel = availableHotels.some((hotel) => hotel.id === db.hotelId) ? db.hotelId : availableHotels[0]?.id;
     const hotelOptions = (availableHotels || []).map((hotel) =>
-      '<option value="' + esc(hotel.id) + '"' + (hotel.id === db.hotelId ? ' selected' : '') + '>' +
+      '<option value="' + esc(hotel.id) + '"' + (hotel.id === selectedHotel ? ' selected' : '') + '>' +
       esc(hotel.nom) + '</option>').join('');
-    const roles = ['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'];
+    const roles = platformData.hotelRoles.filter((role) => role.hotel_id === selectedHotel);
+    const selectedRole = roles.find((role) => role.base_role === 'Accueil / Réception' && role.is_system) || roles[0];
+    const roleOptions = roles.map((role) => '<option value="' + esc(role.id) + '"' +
+      (role.id === selectedRole?.id ? ' selected' : '') + '>' + esc(role.name) + ' · ' + esc(role.base_role) + '</option>').join('');
     const body = '<form id="platformCreateUserForm">' +
       '<div class="form-group"><label>Hôtel</label><select id="platformUserHotel" class="form-control" required>' + hotelOptions + '</select></div>' +
       '<div class="form-group"><label>Identifiant de connexion</label><input id="platformUserLogin" class="form-control" required maxlength="254"></div>' +
       '<div class="form-group"><label>Nom complet</label><input id="platformUserName" class="form-control" required maxlength="200"></div>' +
       '<div class="form-group"><label>Mot de passe temporaire (12 caractères minimum)</label><input id="platformUserPassword" type="password" class="form-control" required minlength="12" maxlength="128"></div>' +
-      '<div class="form-group"><label>Rôle</label><select id="platformUserRole" class="form-control">' +
-      roles.map((role) => '<option value="' + esc(role) + '">' + esc(role) + '</option>').join('') +
-      '</select></div></form>';
+      '<div class="form-group"><label>Rôle attribué</label><select id="platformUserRole" class="form-control" required>' + roleOptions + '</select></div></form>';
     openModal('Créer un compte dans un hôtel', body,
       '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformCreateUserSave">Créer le compte</button>');
+    $('platformUserHotel').addEventListener('change', refreshCreateUserRoles);
     $('platformCreateUserSave').addEventListener('click', savePlatformUser);
     $('platformCreateUserForm').addEventListener('submit', (event) => { event.preventDefault(); savePlatformUser(); });
+  }
+
+  function refreshCreateUserRoles() {
+    const hotelId = $('platformUserHotel')?.value;
+    const select = $('platformUserRole');
+    if (!select) return;
+    const roles = platformData.hotelRoles.filter((role) => role.hotel_id === hotelId);
+    select.innerHTML = roles.map((role) => '<option value="' + esc(role.id) + '"' +
+      (role.base_role === 'Accueil / Réception' && role.is_system ? ' selected' : '') + '>' +
+      esc(role.name) + ' · ' + esc(role.base_role) + '</option>').join('');
   }
 
   async function savePlatformUser() {
@@ -426,24 +439,46 @@
     const login = $('platformUserLogin').value.trim();
     const nom = $('platformUserName').value.trim();
     const password = $('platformUserPassword').value;
-    const role = $('platformUserRole').value;
+    const roleId = $('platformUserRole').value;
     const hotel_id = $('platformUserHotel').value;
-    if (!login || !nom || password.length < 12 || !hotel_id) {
-      notify('Complète les champs. Le mot de passe doit contenir au moins 12 caractères.', 'warning');
+    const selectedRole = platformData.hotelRoles.find((role) => role.id === roleId && role.hotel_id === hotel_id);
+    if (!login || !nom || password.length < 12 || !hotel_id || !selectedRole) {
+      notify('Complète les champs et sélectionne un rôle valide pour cet hôtel.', 'warning');
       return;
     }
     const button = $('platformCreateUserSave');
     button.disabled = true;
     const { data, error } = await sb.functions.invoke('create-user', {
-      body: {login, nom, password, role, hotel_id}
+      body: {login, nom, password, role:selectedRole.base_role, hotel_id}
     });
-    button.disabled = false;
     if (error || !data?.ok) {
+      button.disabled = false;
       notify('Création impossible : ' + (data?.error || error?.message || 'erreur inconnue'), 'danger');
       return;
     }
+    const email = login.includes('@') ? login.toLowerCase() : login.toLowerCase() + '@hotelsoonre.local';
+    let createdId = data.userId || data.user?.id || data.profile?.id;
+    if (!createdId) {
+      const lookup = await sb.from('profiles').select('id').eq('hotel_id',hotel_id).eq('email',email).maybeSingle();
+      createdId = lookup.data?.id;
+    }
+    if (!createdId) {
+      button.disabled = false;
+      notify('Compte créé, mais le profil n’a pas pu être retrouvé pour attribuer le rôle choisi. Vérifie la fiche utilisateur.', 'warning');
+      await renderPlatformDashboard();
+      return;
+    }
+    const assignment = await callServerRPC('update_profile_role',{
+      p_id:createdId,p_nom:nom,p_role_id:selectedRole.id,p_actif:true
+    });
+    button.disabled = false;
+    if (assignment.error) {
+      notify('Compte créé, mais attribution du rôle à vérifier : ' + assignment.error.message, 'warning');
+      await renderPlatformDashboard();
+      return;
+    }
     closeModal();
-    notify('Compte créé.', 'success');
+    notify('Compte créé avec son rôle.', 'success');
     await renderPlatformDashboard();
   }
 
