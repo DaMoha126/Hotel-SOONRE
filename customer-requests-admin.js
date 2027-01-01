@@ -108,6 +108,7 @@ window.refreshHotelBookingNotifications=async function(force=false){
  panel.style.display='';
  if(notificationState.loading)return;
  const hotel=db.hotelId,user=db.currentUser.id;
+ if(notificationState.hotelId!==hotel||notificationState.userId!==user){notificationState.seen.clear();notificationState.baseline=false;}
  if(!force&&notificationState.hotelId===hotel&&notificationState.userId===user&&document.hidden)return;
  notificationState.loading=true;
  try{
