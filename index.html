@@ -1963,7 +1963,14 @@ textarea.form-control{min-height:80px;resize:vertical}
               <input type="date" class="form-control" id="ptDate" onchange="renderPointage()">
             </div>
             <button class="btn btn-primary" onclick="openPointageModal()">+ Enregistrer pointage</button>
-            <button class="btn btn-gold" onclick="pointerTous()">✓ Pointage rapide (tous)</button>
+            <button class="btn btn-gold" onclick="pointerTous()">＋ Préparer la feuille de présence</button>
+          </div>
+
+          <div class="kpi-grid" id="pointageSummary">
+            <div class="kpi" style="--accent:var(--gold)"><div class="label">Effectif actif</div><div class="value" id="pointageActive">0</div></div>
+            <div class="kpi" style="--accent:var(--success)"><div class="label">Arrivées saisies</div><div class="value" id="pointageArrivees">0</div></div>
+            <div class="kpi" style="--accent:var(--info)"><div class="label">Départs saisis</div><div class="value" id="pointageDeparts">0</div></div>
+            <div class="kpi" style="--accent:var(--brown)"><div class="label">À pointer</div><div class="value" id="pointageAttente">0</div></div>
           </div>
 
           <div class="card">
@@ -2509,6 +2516,7 @@ textarea.form-control{min-height:80px;resize:vertical}
 <script src="analyses.js?v=21"></script>
 <script src="messagerie.js?v=24"></script>
 <script src="staff-alerts.js?v=24"></script>
+<script src="personnel-operations.js?v=1"></script>
 
 </body>
 </html>

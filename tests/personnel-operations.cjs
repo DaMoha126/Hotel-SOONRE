@@ -1,0 +1,22 @@
+const fs=require('fs'),path=require('path'),assert=require('assert');const{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom');
+const root=path.resolve(__dirname,'..');
+class Loader extends ResourceLoader{fetch(url){if(url.includes('chart'))return Promise.resolve(Buffer.from('window.Chart=class{constructor(){this.destroy=()=>{}}};'));if(url.includes('supabase.js'))return Promise.resolve(Buffer.from('window.supabase={createClient:()=>({auth:{getSession:async()=>({data:{session:null}}),signOut:async()=>({error:null})}})};'));if(url.startsWith('https://soonre.test/')){const file=path.join(root,new URL(url).pathname);return Promise.resolve(fs.readFileSync(file));}return Promise.resolve(Buffer.from(''));}}
+(async()=>{const errors=[];const vc=new VirtualConsole();vc.on('jsdomError',e=>errors.push(e.message));const dom=new JSDOM(fs.readFileSync(root+'/index.html','utf8'),{url:'https://soonre.test/index.html',runScripts:'dangerously',resources:new Loader(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.structuredClone=structuredClone;w.confirm=()=>true;}});await new Promise(r=>dom.window.addEventListener('load',r));await new Promise(r=>setTimeout(r,250));assert.deepEqual(errors,[],'Startup errors');
+const result=await dom.window.eval(`(()=>{
+ const result=[];const check=(ok,name)=>{if(!ok)throw Error(name);result.push(name);};
+ db.currentUser={id:'manager',nom:'Direction',role:'Directeur Général',actif:true};db.hotelId='11111111-1111-4111-8111-111111111111';cloudReady=true;recoveryBlocked=false;window.hotelSyncPending=false;
+ db.personnel=[{id:'e1',matricule:'HS-1',nom:'Dao',prenom:'Awa',poste:'Réceptionniste',service:'Accueil / Réception',actif:true},{id:'e2',matricule:'HS-2',nom:'Sawadogo',prenom:'Issa',poste:'Agent entretien',service:'Ménage',actif:true}];
+ db.pointages=[];db.permanences=[];saveDB=()=>{};toast=()=>{};confirmDialog=(message,callback)=>callback();
+ const add=(tag,id,value)=>{let el=document.getElementById(id);if(!el){el=document.createElement(tag);el.id=id;document.body.append(el);}if(tag==='select'){const option=document.createElement('option');option.value=value;option.textContent=value;el.append(option);}el.value=value;return el;};
+ add('input','ptDate','2027-01-01');add('input','ptDt','2027-01-01');add('select','ptEmp','e1');add('select','ptSh','jour');add('input','ptAr','');add('input','ptDe','');add('input','ptNt','');
+ savePointage({preventDefault(){}},'');check(db.pointages.length===0,'Rejects attendance without an arrival time');
+ document.getElementById('ptAr').value='08:00';savePointage({preventDefault(){}},'');check(db.pointages.length===1&&db.pointages[0].arrivee==='08:00','Accepts valid arrival record');
+ savePointage({preventDefault(){}},'');check(db.pointages.length===1,'Rejects duplicate employee attendance for the same date');
+ document.getElementById('ptAr').value='22:00';document.getElementById('ptDe').value='06:00';savePointage({preventDefault(){}},db.pointages[0].id);check(db.pointages[0].depart==='06:00'&&calcDuree('22:00','06:00')==='8h00','Accepts overnight shifts and calculates duration');
+ document.getElementById('ptDate').value='2027-01-01';pointerTous();const pending=db.pointages.find(item=>item.personnelId==='e2');check(!!pending&&pending.arrivee===''&&pending.note==='À pointer','Bulk preparation creates an unconfirmed attendance line, never a false arrival');
+ renderPointage();check(document.getElementById('pointageActive').textContent==='2'&&document.getElementById('pointageArrivees').textContent==='1'&&document.getElementById('pointageAttente').textContent==='1','Attendance KPIs distinguish active staff, arrivals and pending records');
+ db.permanences=[{id:'pm',jour:'VENDREDI',shift:'jour',personnelId:'e2'}];deleteEmp('e2');check(db.personnel.some(item=>item.id==='e2'&&!item.actif)&&db.pointages.some(item=>item.personnelId==='e2')&&db.permanences.length===0,'Employee deactivation preserves attendance history and clears active recurring assignments');
+ db.currentUser.role='Accueil / Réception';document.getElementById('ptDate').value='2027-01-02';document.getElementById('ptDt').value='2027-01-02';document.getElementById('ptEmp').value='e1';document.getElementById('ptAr').value='09:00';savePointage({preventDefault(){}},'');check(db.pointages.length===2,'Read-only hotel roles cannot create attendance records');
+ return result;
+})()`);
+console.log(result.map(name=>'PASS '+name).join('\\n'));assert.deepEqual(errors,[]);dom.window.close();})().catch(error=>{console.error(error);process.exit(1)});
