@@ -23,6 +23,7 @@ const {JSDOM,VirtualConsole}=require('jsdom');
  const mount=w.document.getElementById('platformDashboardMount');
  assert(mount&&mount.querySelector('[data-action="hotel-config"]'),'Super Admin dashboard exposes complete hotel configuration');
  mount.querySelector('[data-action="hotel-config"]').click();
+ mount.querySelector('[data-action="hotel-config"]').click();
  const form=w.document.getElementById('platformHotelConfigForm');
  assert(form,'Configuration modal opens');
  assert.strictEqual(form.querySelectorAll('[data-config-key]').length,15,'All 15 hotel configuration fields are available');
