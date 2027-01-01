@@ -6867,7 +6867,7 @@ function renderPlatformDashboard(){
   if(!matches.length){const empty=platformNode('div','card',availableHotels.length?'Aucun hôtel ne correspond à cette recherche.':'Aucun hôtel accessible avec ce compte.');grid.append(empty);return;}
   matches.forEach(h=>{
    const card=platformNode('article','platform-hotel');card.dataset.hotelId=h.id;
-   const top=document.createElement('div');top.append(platformNode('div','platform-eyebrow','ÉTABLISSEMENT'),platformNode('h3','',h.nom),platformNode('div','hotel-id','Identifiant : '+h.id));
+   const top=document.createElement('div');top.append(platformNode('div','platform-eyebrow','ÉTABLISSEMENT'),platformNode('h3','',h.nom),platformNode('div','hotel-id',h.ville||'Ville non renseignée'),platformNode('div','hotel-id','Identifiant : '+h.id));
    const actions=platformNode('div','platform-hotel-actions');
    const open=platformNode('button','btn btn-primary','Ouvrir l’espace');open.type='button';open.onclick=()=>openHotelWorkspace(h.id);
    const select=platformNode('button','btn btn-ghost btn-sm','Sélectionner');select.type='button';select.onclick=()=>openHotelWorkspace(h.id);
@@ -6952,7 +6952,7 @@ showPage=function(name){
 const originalPlatformMountHotelSelector=mountHotelSelector;
 mountHotelSelector=function(hotels,selected){
  originalPlatformMountHotelSelector(hotels,selected);
- if(canCreateHotel())availableHotels=hotels.map(h=>({id:h.id,nom:h.nom})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+ if(canCreateHotel())availableHotels=hotels.map(h=>({id:h.id,nom:h.nom,ville:h.ville||'',created_at:h.created_at||null})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
 };
 
 const originalHotelDashboardRenderer=renderDashboard;
