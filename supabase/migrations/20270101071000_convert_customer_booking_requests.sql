@@ -2,7 +2,7 @@
 -- The operation is atomic and revalidates room capacity and date conflicts on the server.
 
 ALTER TABLE public.hotel_booking_requests
-  ADD COLUMN IF NOT EXISTS v_reservation_id text REFERENCES public.reservations(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS reservation_id text REFERENCES public.reservations(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS reservation_reference text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS converted_at timestamptz,
   ADD COLUMN IF NOT EXISTS converted_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
@@ -15,8 +15,8 @@ ALTER TABLE public.hotel_booking_requests
   CHECK (status IN ('pending','contacted','rejected','cancelled','converted'));
 
 CREATE INDEX IF NOT EXISTS hotel_booking_requests_reservation_idx
-  ON public.hotel_booking_requests(v_reservation_id)
-  WHERE v_reservation_id IS NOT NULL;
+  ON public.hotel_booking_requests(reservation_id)
+  WHERE reservation_id IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION private.convert_customer_booking_request(
   p_request_id uuid,
@@ -131,7 +131,7 @@ BEGIN
   v_reservation_ref:='RES-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
 
   INSERT INTO public.reservations(
-    id,hotel_id,ref,v_client_id,chambre_id,arrivee,depart,nuits,montant,paye,statut,note
+    id,hotel_id,ref,client_id,chambre_id,arrivee,depart,nuits,montant,paye,statut,note
   ) VALUES (
     v_reservation_id,request_row.hotel_id,v_reservation_ref,v_client_id,room_row.id,
     request_row.arrival,request_row.departure,v_nights,v_total_amount,0,'confirmee',
@@ -140,7 +140,7 @@ BEGIN
 
   UPDATE public.hotel_booking_requests
   SET status='converted',
-      v_reservation_id=v_reservation_id,
+      reservation_id=v_reservation_id,
       reservation_reference=v_reservation_ref,
       converted_at=now(),
       converted_by=(SELECT auth.uid()),
@@ -150,9 +150,9 @@ BEGIN
 
   RETURN jsonb_build_object(
     'request_id',request_row.id,
-    'v_reservation_id',v_reservation_id,
+    'reservation_id',v_reservation_id,
     'reservation_reference',v_reservation_ref,
-    'v_client_id',v_client_id,
+    'client_id',v_client_id,
     'room_id',room_row.id,
     'amount',v_total_amount,
     'status','converted'
