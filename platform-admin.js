@@ -665,7 +665,7 @@
       const paidDate = $('platformPaymentPaidAt').value;
       if (!$('platformPaymentHotel').value || !Number.isFinite(amount) || amount <= 0) { notify('Choisis un hôtel et un montant strictement positif.', 'warning'); return; }
       if (status === 'paid' && !paidDate) { notify('Indique la date du règlement avant de le marquer comme payé.', 'warning'); return; }
-      const payload = {hotel_id:$('platformPaymentHotel').value,subscription_id:$('platformPaymentSubscription').value || null,amount,currency:$('platformPaymentCurrency').value,status,payment_method:$('platformPaymentMethod').value,reference:$('platformPaymentReference').value.trim(),due_at:$('platformPaymentDue').value || null,paid_at:status === 'paid' ? new Date(paidDate + 'T12:00:00Z').toISOString() : null,notes:$('platformPaymentNotes').value.trim(),updated_by:db.currentUser?.id || null};
+      const payload = {hotel_id:$('platformPaymentHotel').value,subscription_id:$('platformPaymentSubscription').value || null,amount,currency:$('platformPaymentCurrency').value,status,payment_method:$('platformPaymentMethod').value,reference:$('platformPaymentReference').value.trim(),due_at:$('platformPaymentDue').value || null,paid_at:status === 'paid' ? new Date(paidDate + 'T12:00:00Z').toISOString() : null,notes:$('platformPaymentNotes').value.trim(),updated_at:new Date().toISOString(),updated_by:db.currentUser?.id || null};
       if (record) payload.id = record.id; else payload.created_by = db.currentUser?.id || null;
       const button = $('platformPaymentSave'); button.disabled = true;
       const {error} = await sb.from('saas_payment_records').upsert(payload);
