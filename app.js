@@ -2054,13 +2054,15 @@ async function renderUsers(){
   const el = document.getElementById('usersTable');
   if(!el) return;
   el.innerHTML = '<tr><td colspan="5">Chargement…</td></tr>';
-  const { data, error } = await safeQuery(sb.from('profiles').select('id,nom,email,role,actif').order('nom'));
+  const { data, error } = await safeQuery(sb.from('profiles').select('id,nom,email,role,actif,custom_role_id').order('nom'));
+  const { data: roleRows } = await safeQuery(sb.from('hotel_roles').select('id,name').eq('hotel_id',db.hotelId));
+  const roleNames = new Map((roleRows || []).map((role) => [role.id, role.name]));
   if(error){ el.innerHTML = `<tr><td colspan="5">Impossible de charger la liste (${escapeHtml(error.message)})</td></tr>`; return; }
   el.innerHTML = data.map(u=>`
     <tr>
       <td>${u.email ? escapeHtml(u.email.replace('@hotelsoonre.local','')) : '<span class="text-muted">—</span>'}</td>
       <td><strong>${escapeHtml(u.nom)}</strong></td>
-      <td><span class="badge badge-neutral">${escapeHtml(u.role)}</span></td>
+      <td><span class="badge badge-neutral">${escapeHtml(roleNames.get(u.custom_role_id)||u.role)}</span></td>
       <td>${statutBadge(u.actif?'actif':'inactif')}</td>
       <td>${canManageProfile(u)?`<button class="btn btn-sm btn-ghost" onclick="editUser('${escapeInline(u.id)}')">✎ Modifier</button><button class="btn btn-sm btn-ghost" onclick="reinitialiserMotDePasse('${escapeInline(u.id)}','${escapeInline(u.nom)}')">🔑 Réinitialiser</button>`:''}</td>
     </tr>
