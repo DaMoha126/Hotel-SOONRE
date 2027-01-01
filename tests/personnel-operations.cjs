@@ -7,7 +7,7 @@ const result=await dom.window.eval(`(()=>{
  db.currentUser={id:'manager',nom:'Direction',role:'Directeur Général',actif:true};db.hotelId='11111111-1111-4111-8111-111111111111';cloudReady=true;recoveryBlocked=false;window.hotelSyncPending=false;
  db.personnel=[{id:'e1',matricule:'HS-1',nom:'Dao',prenom:'Awa',poste:'Réceptionniste',service:'Accueil / Réception',actif:true},{id:'e2',matricule:'HS-2',nom:'Sawadogo',prenom:'Issa',poste:'Agent entretien',service:'Ménage',actif:true}];
  db.pointages=[];db.permanences=[];saveDB=()=>{};toast=()=>{};confirmDialog=(message,callback)=>callback();
- const add=(tag,id,value)=>{let el=document.getElementById(id);if(!el){el=document.createElement(tag);el.id=id;document.body.append(el);}el.value=value;return el;};
+ const add=(tag,id,value)=>{let el=document.getElementById(id);if(!el){el=document.createElement(tag);el.id=id;document.body.append(el);}if(tag==='select'){const option=document.createElement('option');option.value=value;option.textContent=value;el.append(option);}el.value=value;return el;};
  add('input','ptDate','2027-01-01');add('input','ptDt','2027-01-01');add('select','ptEmp','e1');add('select','ptSh','jour');add('input','ptAr','');add('input','ptDe','');add('input','ptNt','');
  savePointage({preventDefault(){}},'');check(db.pointages.length===0,'Rejects attendance without an arrival time');
  document.getElementById('ptAr').value='08:00';savePointage({preventDefault(){}},'');check(db.pointages.length===1&&db.pointages[0].arrivee==='08:00','Accepts valid arrival record');
