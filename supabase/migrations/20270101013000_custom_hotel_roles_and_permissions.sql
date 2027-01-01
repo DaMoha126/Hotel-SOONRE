@@ -428,7 +428,7 @@ BEGIN
   IF p_etat IS NULL OR p_etat NOT IN ('a_verifier','a_nettoyer','en_cours','propre') OR p_version IS NULL OR p_version<1 THEN
     RAISE EXCEPTION 'État ou version invalide' USING errcode='23514';
   END IF;
-  SELECT * INTO c FROM public.chambres WHERE id=p_id AND hotel_id=private.mon_hotel_id() FOR UPDATE;
+  SELECT * INTO c FROM public.chambres WHERE id=p_id AND (private.is_super_admin() OR hotel_id=private.mon_hotel_id()) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Chambre inaccessible' USING errcode='42501'; END IF;
   IF c.etat_menage=p_etat THEN RETURN jsonb_build_object('id',c.id,'etat_menage',c.etat_menage,'version',c.version,'already_applied',true); END IF;
   IF c.version<>p_version THEN RAISE EXCEPTION 'La chambre a changé. Rechargez avant de réessayer.' USING errcode='40001'; END IF;
@@ -448,7 +448,7 @@ BEGIN
   IF p_statut IS NULL OR p_statut NOT IN ('checkin','checkout') OR p_version IS NULL OR p_version<1 THEN
     RAISE EXCEPTION 'Statut ou version invalide' USING errcode='23514';
   END IF;
-  SELECT * INTO r FROM public.reservations WHERE id=p_id AND hotel_id=private.mon_hotel_id() FOR UPDATE;
+  SELECT * INTO r FROM public.reservations WHERE id=p_id AND (private.is_super_admin() OR hotel_id=private.mon_hotel_id()) FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Séjour inaccessible' USING errcode='42501'; END IF;
   SELECT * INTO c FROM public.chambres WHERE id=r.chambre_id AND hotel_id=r.hotel_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Chambre inaccessible' USING errcode='42501'; END IF;
@@ -495,6 +495,12 @@ BEGIN
     AND NOT private.has_permission('rooms.status.update') THEN
     RAISE EXCEPTION 'Modification du statut de chambre non autorisée';
   END IF;
+  IF current_user='authenticated' AND private.mon_role() IN ('Ménage','Maintenance')
+    AND NEW.statut IS DISTINCT FROM OLD.statut
+    AND (NEW.statut NOT IN ('libre','maintenance')
+      OR (OLD.statut IN ('occupee','reservee') AND NEW.statut IS DISTINCT FROM OLD.statut)) THEN
+    RAISE EXCEPTION 'Statut non autorisé';
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -518,10 +524,15 @@ AS $$
 BEGIN
   PERFORM private.check_chat_member(p_hotel);
   RETURN (
-    SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'nom',coalesce(nullif(nom,''),'Membre'),'role',role) ORDER BY nom,id),'[]'::jsonb)
-    FROM public.profiles
-    WHERE hotel_id=p_hotel AND actif IS TRUE
-      AND (role='Super Administrateur' OR custom_role_id IS NOT NULL OR private.default_role_permissions(role)->>'messaging.read'='true')
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+      'id',p.id,'nom',coalesce(nullif(p.nom,''),'Membre'),
+      'role',coalesce(hr.name,p.role)
+    ) ORDER BY p.nom,p.id),'[]'::jsonb)
+    FROM public.profiles p
+    LEFT JOIN public.hotel_roles hr ON hr.id=p.custom_role_id
+    WHERE p.hotel_id=p_hotel AND p.actif IS TRUE
+      AND (p.role='Super Administrateur'
+        OR coalesce(hr.permissions,private.default_role_permissions(p.role))->>'messaging.read'='true')
   );
 END;
 $$;
@@ -773,5 +784,28 @@ begin
   result:=jsonb_build_object('facture_id',invoice_id,'created',true,'total',total_amount);
  end if;
  insert into private.hotel_financial_operations values(p_operation,r.hotel_id,'billing',p_id,request,result,now());return result;
+end $function$
+
+
+
+-- Keep legacy staff edits aligned with the built-in role permission template.
+CREATE OR REPLACE FUNCTION private.modifier_utilisateur(p_id uuid, p_nom text, p_role text, p_actif boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare caller public.profiles; target public.profiles; caller_rank integer; target_rank integer; new_rank integer;
+begin
+ select * into caller from public.profiles where id=auth.uid() and actif=true;
+ select * into target from public.profiles where id=p_id for update;
+ caller_rank:=case caller.role when 'Super Administrateur' then 4 when 'Directeur Général' then 3 when 'Gérant' then 2 else 0 end;
+ target_rank:=case target.role when 'Super Administrateur' then 4 when 'Directeur Général' then 3 when 'Gérant' then 2 when 'Accueil / Réception' then 1 when 'Ménage' then 1 when 'Maintenance' then 1 else 0 end;
+ new_rank:=case p_role when 'Directeur Général' then 3 when 'Gérant' then 2 when 'Accueil / Réception' then 1 when 'Ménage' then 1 when 'Maintenance' then 1 else 0 end;
+ if caller_rank<2 or target.id is null or target.id=caller.id or target_rank>=caller_rank or new_rank=0 or new_rank>=caller_rank or (caller_rank<>4 and target.hotel_id is distinct from caller.hotel_id) then raise exception 'Gestion de ce compte non autorisée' using errcode='42501';end if;
+ if p_nom is null or length(trim(p_nom)) not between 1 and 200 or p_actif is null then raise exception 'Champs invalides' using errcode='23514';end if;
+ update public.profiles set nom=trim(p_nom),role=p_role,actif=p_actif,custom_role_id=(select id from public.hotel_roles where hotel_id=target.hotel_id and base_role=p_role and is_system=true limit 1) where id=target.id;
+ insert into public.audit_events(hotel_id,actor,table_name,operation,entity_id,before_row,after_row)values(target.hotel_id,caller.id,'profiles','UPDATE',target.id::text,to_jsonb(target),jsonb_build_object('id',target.id,'nom',trim(p_nom),'role',p_role,'actif',p_actif));
+ return jsonb_build_object('ok',true);
 end $function$
 
