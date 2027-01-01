@@ -81,7 +81,7 @@ const {JSDOM,VirtualConsole}=require('jsdom');
  assert(w.document.getElementById('platformPlanDraft').checked,'New SaaS plans start as non-commercial drafts');
  assert(w.document.getElementById('platformPlanPrice').disabled,'Draft mode does not require a price');
  assert(w.document.getElementById('platformPlanActive').disabled,'Draft plans cannot be activated');
- assert(w.document.getElementById('modalBody').textContent.includes('MODE PRÉPARATION'),'Plan configuration explains that commercial limits are not enforced yet');
+ assert(mount.querySelector('#platform-panel-plans').textContent.includes('MODE PRÉPARATION'),'Plan configuration explains that commercial limits are not enforced yet');
  w.closeModal();
  const planDelete=mount.querySelector('[data-action="plan-delete"]');
  assert(planDelete,'SaaS plan lifecycle controls are available');
