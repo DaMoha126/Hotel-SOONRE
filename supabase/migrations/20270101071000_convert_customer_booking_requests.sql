@@ -2,7 +2,7 @@
 -- The operation is atomic and revalidates room capacity and date conflicts on the server.
 
 ALTER TABLE public.hotel_booking_requests
-  ADD COLUMN IF NOT EXISTS reservation_id text REFERENCES public.reservations(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS v_reservation_id text REFERENCES public.reservations(id) ON DELETE SET NULL,
   ADD COLUMN IF NOT EXISTS reservation_reference text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS converted_at timestamptz,
   ADD COLUMN IF NOT EXISTS converted_by uuid REFERENCES auth.users(id) ON DELETE SET NULL;
@@ -15,8 +15,8 @@ ALTER TABLE public.hotel_booking_requests
   CHECK (status IN ('pending','contacted','rejected','cancelled','converted'));
 
 CREATE INDEX IF NOT EXISTS hotel_booking_requests_reservation_idx
-  ON public.hotel_booking_requests(reservation_id)
-  WHERE reservation_id IS NOT NULL;
+  ON public.hotel_booking_requests(v_reservation_id)
+  WHERE v_reservation_id IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION private.convert_customer_booking_request(
   p_request_id uuid,
@@ -30,13 +30,13 @@ AS $function$
 DECLARE
   request_row public.hotel_booking_requests%rowtype;
   room_row public.chambres%rowtype;
-  client_id text;
-  reservation_id text;
-  reservation_ref text;
-  first_name text;
-  last_name text;
-  nights integer;
-  total_amount numeric(14,2);
+  v_client_id text;
+  v_reservation_id text;
+  v_reservation_ref text;
+  v_first_name text;
+  v_last_name text;
+  v_nights integer;
+  v_total_amount numeric(14,2);
 BEGIN
   IF auth.uid() IS NULL THEN
     RAISE EXCEPTION 'Connexion requise' USING errcode='42501';
@@ -102,46 +102,46 @@ BEGIN
     RAISE EXCEPTION 'Cette chambre vient d’être réservée sur ces dates. Actualisez les disponibilités.' USING errcode='23514';
   END IF;
 
-  SELECT c.id INTO client_id
+  SELECT c.id INTO v_client_id
   FROM public.clients c
   WHERE c.hotel_id=request_row.hotel_id
     AND c.auth_user_id=request_row.customer_user_id
   ORDER BY c.created_at ASC
   LIMIT 1;
 
-  IF client_id IS NULL THEN
-    first_name:=split_part(btrim(request_row.customer_name),' ',1);
-    last_name:=nullif(btrim(substr(btrim(request_row.customer_name),length(first_name)+1)),'');
-    IF last_name IS NULL THEN
-      last_name:=first_name;
-      first_name:='';
+  IF v_client_id IS NULL THEN
+    v_first_name:=split_part(btrim(request_row.customer_name),' ',1);
+    v_last_name:=nullif(btrim(substr(btrim(request_row.customer_name),length(v_first_name)+1)),'');
+    IF v_last_name IS NULL THEN
+      v_last_name:=v_first_name;
+      v_first_name:='';
     END IF;
-    client_id:='cli_'||replace(gen_random_uuid()::text,'-','');
+    v_client_id:='cli_'||replace(gen_random_uuid()::text,'-','');
     INSERT INTO public.clients(
       id,hotel_id,nom,prenom,type,tel,email,auth_user_id
     ) VALUES (
-      client_id,request_row.hotel_id,last_name,nullif(first_name,''),'Particulier',
+      v_client_id,request_row.hotel_id,v_last_name,nullif(v_first_name,''),'Particulier',
       request_row.customer_phone,request_row.customer_email,request_row.customer_user_id
     );
   END IF;
 
-  nights:=request_row.departure-request_row.arrival;
-  total_amount:=greatest(coalesce(room_row.prix,0),0)*nights;
-  reservation_id:='res_'||replace(gen_random_uuid()::text,'-','');
-  reservation_ref:='RES-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
+  v_nights:=request_row.departure-request_row.arrival;
+  v_total_amount:=greatest(coalesce(room_row.prix,0),0)*v_nights;
+  v_reservation_id:='res_'||replace(gen_random_uuid()::text,'-','');
+  v_reservation_ref:='RES-'||upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
 
   INSERT INTO public.reservations(
-    id,hotel_id,ref,client_id,chambre_id,arrivee,depart,nuits,montant,paye,statut,note
+    id,hotel_id,ref,v_client_id,chambre_id,arrivee,depart,nuits,montant,paye,statut,note
   ) VALUES (
-    reservation_id,request_row.hotel_id,reservation_ref,client_id,room_row.id,
-    request_row.arrival,request_row.departure,nights,total_amount,0,'confirmee',
+    v_reservation_id,request_row.hotel_id,v_reservation_ref,v_client_id,room_row.id,
+    request_row.arrival,request_row.departure,v_nights,v_total_amount,0,'confirmee',
     'Séjour créé depuis une demande en ligne ('||request_row.id::text||'). '||coalesce(nullif(btrim(request_row.message),''),'')
   );
 
   UPDATE public.hotel_booking_requests
   SET status='converted',
-      reservation_id=convert_customer_booking_request.reservation_id,
-      reservation_reference=reservation_ref,
+      v_reservation_id=v_reservation_id,
+      reservation_reference=v_reservation_ref,
       converted_at=now(),
       converted_by=(SELECT auth.uid()),
       reviewed_by=(SELECT auth.uid()),
@@ -150,11 +150,11 @@ BEGIN
 
   RETURN jsonb_build_object(
     'request_id',request_row.id,
-    'reservation_id',reservation_id,
-    'reservation_reference',reservation_ref,
-    'client_id',client_id,
+    'v_reservation_id',v_reservation_id,
+    'reservation_reference',v_reservation_ref,
+    'v_client_id',v_client_id,
     'room_id',room_row.id,
-    'amount',total_amount,
+    'amount',v_total_amount,
     'status','converted'
   );
 END;
