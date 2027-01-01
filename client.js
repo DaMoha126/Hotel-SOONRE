@@ -52,8 +52,8 @@ async function saveAccount(event){
  try{
   const {data,error}=await supabase.from('hotel_customer_accounts').upsert({user_id:state.user.id,full_name,phone,updated_at:new Date().toISOString()},{onConflict:'user_id'}).select('user_id,full_name,phone').single();
   if(error)throw error;
-  state.account=data;show($('profilePanel'),false);$('customerGreeting').textContent=full_name.split(' ')[0];
- }catch(error){notice('bookingMessageBox',errorText(error),'error');}
+  state.account=data;show($('profilePanel'),false);$('customerGreeting').textContent=full_name.split(' ')[0];notice('profileMessage','Profil enregistré. Vous pouvez envoyer une demande de séjour.','success');
+ }catch(error){notice('profileMessage',errorText(error),'error');}
 }
 async function loadHotels(){
  const list=$('hotelList');list.replaceChildren(el('p','muted','Chargement des établissements…'));
