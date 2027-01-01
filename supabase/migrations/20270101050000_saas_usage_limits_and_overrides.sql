@@ -83,88 +83,143 @@ $$;
 
 REVOKE ALL ON FUNCTION private.get_hotel_resource_limit(uuid,text) FROM PUBLIC, anon, authenticated;
 
-CREATE OR REPLACE FUNCTION private.enforce_hotel_resource_limit()
+-- Maintain counters transactionally. The atomic UPDATE below serializes concurrent
+-- inserts per hotel/resource and avoids snapshot races around advisory locks.
+CREATE TABLE IF NOT EXISTS private.saas_usage_counters (
+  hotel_id uuid NOT NULL REFERENCES public.hotels(id) ON DELETE CASCADE,
+  resource_key text NOT NULL CHECK (resource_key IN ('rooms','users')),
+  usage_count bigint NOT NULL DEFAULT 0 CHECK (usage_count >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (hotel_id, resource_key)
+);
+ALTER TABLE private.saas_usage_counters ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE private.saas_usage_counters FROM PUBLIC, anon, authenticated;
+
+INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
+SELECT hotel_id, 'rooms', count(*) FROM public.chambres GROUP BY hotel_id
+ON CONFLICT (hotel_id, resource_key) DO UPDATE
+SET usage_count = EXCLUDED.usage_count, updated_at = now();
+
+INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
+SELECT hotel_id, 'users', count(*) FROM public.profiles
+WHERE actif IS TRUE AND hotel_id IS NOT NULL GROUP BY hotel_id
+ON CONFLICT (hotel_id, resource_key) DO UPDATE
+SET usage_count = EXCLUDED.usage_count, updated_at = now();
+
+INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
+SELECT h.id, resource.resource_key, 0
+FROM public.hotels AS h
+CROSS JOIN (VALUES ('rooms'),('users')) AS resource(resource_key)
+ON CONFLICT (hotel_id, resource_key) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION private.provision_hotel_usage_counters()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
+  VALUES (NEW.id, 'rooms', 0), (NEW.id, 'users', 0)
+  ON CONFLICT (hotel_id, resource_key) DO NOTHING;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION private.provision_hotel_usage_counters() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS hotels_provision_usage_counters ON public.hotels;
+CREATE TRIGGER hotels_provision_usage_counters
+AFTER INSERT ON public.hotels
+FOR EACH ROW EXECUTE FUNCTION private.provision_hotel_usage_counters();
+
+CREATE OR REPLACE FUNCTION private.track_hotel_resource_usage()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  target_hotel uuid;
   resource_key text;
+  old_hotel uuid;
+  new_hotel uuid;
+  old_counted boolean := false;
+  new_counted boolean := false;
   configured_limit integer;
-  current_usage bigint;
 BEGIN
   IF TG_TABLE_NAME = 'chambres' THEN
-    target_hotel := NEW.hotel_id;
     resource_key := 'rooms';
-    IF TG_OP = 'UPDATE' AND OLD.hotel_id IS NOT DISTINCT FROM NEW.hotel_id THEN
-      RETURN NEW;
+    IF TG_OP <> 'INSERT' THEN
+      old_hotel := OLD.hotel_id;
+      old_counted := OLD.hotel_id IS NOT NULL;
+    END IF;
+    IF TG_OP <> 'DELETE' THEN
+      new_hotel := NEW.hotel_id;
+      new_counted := NEW.hotel_id IS NOT NULL;
     END IF;
   ELSIF TG_TABLE_NAME = 'profiles' THEN
-    target_hotel := NEW.hotel_id;
     resource_key := 'users';
-    IF NEW.actif IS NOT TRUE THEN
-      RETURN NEW;
+    IF TG_OP <> 'INSERT' THEN
+      old_hotel := OLD.hotel_id;
+      old_counted := OLD.hotel_id IS NOT NULL AND OLD.actif IS TRUE;
     END IF;
-    IF TG_OP = 'UPDATE'
-       AND OLD.actif IS TRUE
-       AND OLD.hotel_id IS NOT DISTINCT FROM NEW.hotel_id THEN
-      RETURN NEW;
+    IF TG_OP <> 'DELETE' THEN
+      new_hotel := NEW.hotel_id;
+      new_counted := NEW.hotel_id IS NOT NULL AND NEW.actif IS TRUE;
     END IF;
   ELSE
-    RETURN NEW;
+    IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
   END IF;
 
-  IF target_hotel IS NULL THEN
-    RETURN NEW;
+  IF old_counted AND (NOT new_counted OR old_hotel IS DISTINCT FROM new_hotel) THEN
+    UPDATE private.saas_usage_counters
+    SET usage_count = greatest(usage_count - 1, 0), updated_at = now()
+    WHERE hotel_id = old_hotel AND resource_key = resource_key;
   END IF;
 
-  -- Serialize concurrent creates for the same hotel/resource to prevent cap races.
-  PERFORM pg_catalog.pg_advisory_xact_lock(
-    pg_catalog.hashtextextended(target_hotel::text || ':' || resource_key, 0)
-  );
+  IF new_counted AND (NOT old_counted OR old_hotel IS DISTINCT FROM new_hotel) THEN
+    configured_limit := private.get_hotel_resource_limit(new_hotel, resource_key);
+    INSERT INTO private.saas_usage_counters (hotel_id, resource_key, usage_count)
+    VALUES (new_hotel, resource_key, 0)
+    ON CONFLICT (hotel_id, resource_key) DO NOTHING;
 
-  configured_limit := private.get_hotel_resource_limit(target_hotel, resource_key);
-  IF configured_limit IS NULL THEN
-    RETURN NEW;
+    UPDATE private.saas_usage_counters
+    SET usage_count = usage_count + 1, updated_at = now()
+    WHERE hotel_id = new_hotel
+      AND resource_key = track_hotel_resource_usage.resource_key
+      AND (configured_limit IS NULL OR usage_count < configured_limit);
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'SAAS_LIMIT_EXCEEDED:%:limit=%',
+        resource_key, configured_limit
+        USING ERRCODE = '23514',
+              HINT = 'Ask the platform administrator to review the hotel plan or create an audited temporary exception.';
+    END IF;
   END IF;
 
-  IF resource_key = 'rooms' THEN
-    SELECT count(*) INTO current_usage
-    FROM public.chambres
-    WHERE hotel_id = target_hotel
-      AND (TG_OP <> 'UPDATE' OR id <> NEW.id);
-  ELSE
-    SELECT count(*) INTO current_usage
-    FROM public.profiles
-    WHERE hotel_id = target_hotel
-      AND actif IS TRUE
-      AND (TG_OP <> 'UPDATE' OR id <> NEW.id);
-  END IF;
-
-  IF current_usage >= configured_limit THEN
-    RAISE EXCEPTION 'SAAS_LIMIT_EXCEEDED:%:limit=%:current=%',
-      resource_key, configured_limit, current_usage
-      USING ERRCODE = '23514',
-            HINT = 'Ask the platform administrator to review the hotel plan or create an audited temporary exception.';
-  END IF;
-
-  RETURN NEW;
+  IF TG_OP = 'DELETE' THEN RETURN OLD; ELSE RETURN NEW; END IF;
 END;
 $$;
-
-REVOKE ALL ON FUNCTION private.enforce_hotel_resource_limit() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.track_hotel_resource_usage() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS chambres_enforce_saas_room_limit ON public.chambres;
-CREATE TRIGGER chambres_enforce_saas_room_limit
-BEFORE INSERT OR UPDATE OF hotel_id ON public.chambres
-FOR EACH ROW EXECUTE FUNCTION private.enforce_hotel_resource_limit();
-
 DROP TRIGGER IF EXISTS profiles_enforce_saas_user_limit ON public.profiles;
-CREATE TRIGGER profiles_enforce_saas_user_limit
-BEFORE INSERT OR UPDATE OF hotel_id, actif ON public.profiles
-FOR EACH ROW EXECUTE FUNCTION private.enforce_hotel_resource_limit();
+DROP TRIGGER IF EXISTS chambres_track_saas_usage ON public.chambres;
+DROP TRIGGER IF EXISTS chambres_track_saas_usage_update ON public.chambres;
+DROP TRIGGER IF EXISTS profiles_track_saas_usage ON public.profiles;
+DROP TRIGGER IF EXISTS profiles_track_saas_usage_update ON public.profiles;
+
+CREATE TRIGGER chambres_track_saas_usage
+BEFORE INSERT OR DELETE ON public.chambres
+FOR EACH ROW EXECUTE FUNCTION private.track_hotel_resource_usage();
+CREATE TRIGGER chambres_track_saas_usage_update
+BEFORE UPDATE OF hotel_id ON public.chambres
+FOR EACH ROW EXECUTE FUNCTION private.track_hotel_resource_usage();
+
+CREATE TRIGGER profiles_track_saas_usage
+BEFORE INSERT OR DELETE ON public.profiles
+FOR EACH ROW EXECUTE FUNCTION private.track_hotel_resource_usage();
+CREATE TRIGGER profiles_track_saas_usage_update
+BEFORE UPDATE OF hotel_id, actif ON public.profiles
+FOR EACH ROW EXECUTE FUNCTION private.track_hotel_resource_usage();
 
 DROP TRIGGER IF EXISTS saas_limit_overrides_audit_admin_change ON public.saas_limit_overrides;
 CREATE TRIGGER saas_limit_overrides_audit_admin_change
