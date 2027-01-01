@@ -621,7 +621,7 @@ begin
  if c.type_service is distinct from 'room_service' or c.chambre_id is distinct from r.chambre_id then raise exception 'Choisissez une commande de cette chambre et confirmez son séjour' using errcode='23514';end if;
  update public.commandes set ref_resa=r.id where id=c.id returning * into c;
  return jsonb_build_object('commande_id',c.id,'ref_resa',c.ref_resa,'version',c.version);
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION private.encaisser_commande(p_id text, p_paiements jsonb, p_operation uuid)
@@ -659,7 +659,7 @@ begin
  update public.app_collections a set data=(select coalesce(jsonb_agg(case when e->>'commandeId'=c.id then (e-'commandeId')||'{"statut":"libre"}'::jsonb else e end),'[]'::jsonb) from jsonb_array_elements(a.data) e)
  where a.hotel_id=c.hotel_id and a.name='tablesResto' and jsonb_typeof(a.data)='array' and exists(select 1 from jsonb_array_elements(a.data) e where e->>'commandeId'=c.id);
  return jsonb_build_object('ok',true);
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION private.encaisser_facture_reparti(p_id text, p_paiements jsonb, p_operation uuid)
@@ -710,7 +710,7 @@ begin
  end loop;
  result:=jsonb_build_object('ok',true,'operation',p_operation,'montant',collected,'duplicate',false);
  insert into private.hotel_financial_operations values(p_operation,f.hotel_id,'payment',f.id,normalized,result,now());return result;
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION private.facturer_reservation(p_id text, p_tva numeric)
@@ -732,7 +732,7 @@ begin
  insert into public.factures(id,hotel_id,numero,date,client_id,type,lignes,total_ht,tva,total,paye,statut,ref_resa)
  values(invoice_id,r.hotel_id,invoice_id,current_date,r.client_id,'Hébergement',jsonb_build_array(jsonb_build_object('designation','Séjour '||coalesce(r.ref,r.id)||' du '||r.arrivee||' au '||r.depart,'qte',1,'pu',r.montant,'total',r.montant)),ht,r.montant-ht,r.montant,r.paye,case when r.paye=r.montant then 'paye' when r.paye>0 then 'partiel' else 'impaye' end,r.id);
  return invoice_id;
-end $function$
+end $function$;
 
 
 CREATE OR REPLACE FUNCTION private.facturer_sejour_complet(p_id text, p_tva numeric, p_operation uuid)
@@ -807,5 +807,4 @@ begin
  update public.profiles set nom=trim(p_nom),role=p_role,actif=p_actif,custom_role_id=(select id from public.hotel_roles where hotel_id=target.hotel_id and base_role=p_role and is_system=true limit 1) where id=target.id;
  insert into public.audit_events(hotel_id,actor,table_name,operation,entity_id,before_row,after_row)values(target.hotel_id,caller.id,'profiles','UPDATE',target.id::text,to_jsonb(target),jsonb_build_object('id',target.id,'nom',trim(p_nom),'role',p_role,'actif',p_actif));
  return jsonb_build_object('ok',true);
-end $function$
-
+end $function$;
