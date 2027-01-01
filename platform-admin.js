@@ -43,7 +43,8 @@
     ['Magasins',[['shops.read','Consulter'],['shops.manage','Gérer locations et contrats'],['shops.catalog.manage','Gérer les magasins']]],
     ['Messagerie',[['messaging.read','Lire les discussions'],['messaging.send','Envoyer des messages']]],
     ['Administration hôtel',[['hotel_settings.read','Consulter les paramètres'],['hotel_settings.update','Modifier les paramètres'],['users.read','Consulter les comptes'],['users.manage','Gérer les comptes']]],
-    ['Contrôle & rapports',[['audit.read','Consulter le journal'],['reports.read','Consulter les rapports'],['backup.manage','Gérer les sauvegardes'],['housekeeping.update','Suivi ménage'],['accounting.read','Consulter la comptabilité'],['accounting.manage','Gérer la comptabilité']]]
+    ['Contrôle & rapports',[['audit.read','Consulter le journal'],['reports.read','Consulter les rapports'],['backup.manage','Gérer les sauvegardes'],['housekeeping.update','Suivi ménage'],['accounting.read','Consulter la comptabilité'],['accounting.manage','Gérer la comptabilité']]],
+    ['Opérations système',[['operations.read','Consulter les opérations système'],['operations.manage','Gérer les opérations et synchronisations']]]
   ];
   const HOTEL_BASE_ROLES = ['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance'];
 
