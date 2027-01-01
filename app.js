@@ -6878,7 +6878,7 @@ function renderPlatformDashboard(){
  renderHotels();hotelsSection.append(grid);root.append(hotelsSection);
 
  const toolsSection=document.createElement('section');
- toolsSection.append(platformNode('div','platform-section-head').appendChild(platformNode('h2','',"Pilotage du SaaS"))&&toolsSection.lastChild);
+ const toolsHeading=platformNode('div','platform-section-head');toolsHeading.append(platformNode('h2','',"Pilotage du SaaS"));toolsSection.append(toolsHeading);
  const toolsGrid=platformNode('div','platform-tools-grid');
  const tools=[
   ['🏨','Gestion des hôtels','Créer un établissement et ouvrir son espace.','Disponible',()=>openHotelModal()],
