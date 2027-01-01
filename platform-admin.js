@@ -598,10 +598,11 @@
       max_users: $('platformPlanUsers').value === '' ? null : Number($('platformPlanUsers').value),
       max_buildings: $('platformPlanBuildings').value === '' ? null : Number($('platformPlanBuildings').value),
       features,
-      active: $('platformPlanActive').checked
+      active: $('platformPlanActive').checked,
+      updated_by: db.currentUser?.id || null
     };
-    if (!payload.code || !payload.name || !Number.isFinite(payload.price) || payload.price < 0) {
-      notify('Vérifie le code, le nom et le prix.', 'warning');
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(payload.code) || !payload.name || !Number.isFinite(payload.price) || payload.price < 0 || !features || typeof features !== 'object' || Array.isArray(features)) {
+      notify('Vérifie le code (lettres/chiffres, tirets), le nom, le prix et les options JSON.', 'warning');
       return;
     }
     const id = form.dataset.planId;
@@ -619,9 +620,16 @@
   async function deletePlan(planId) {
     const plan = (platformData.plans || []).find((item) => item.id === planId);
     if (!plan || !confirm('Désactiver ou supprimer la formule « ' + plan.name + ' » ? Les abonnements liés conserveront leur hôtel mais perdront leur formule.')) return;
-    const { error } = await sb.from('saas_plans').delete().eq('id', planId);
-    if (error) { notify('Suppression impossible : ' + error.message, 'danger'); return; }
-    notify('Formule supprimée.', 'success');
+    const linked = (platformData.subscriptions || []).filter((item) => item.plan_id === planId);
+    if (linked.length) {
+      const { error } = await sb.from('saas_plans').update({active:false,updated_by:db.currentUser?.id || null}).eq('id', planId);
+      if (error) { notify('Désactivation impossible : ' + error.message, 'danger'); return; }
+      notify('Formule désactivée : elle reste conservée dans l’historique des abonnements.', 'success');
+    } else {
+      const { error } = await sb.from('saas_plans').delete().eq('id', planId);
+      if (error) { notify('Suppression impossible : ' + error.message, 'danger'); return; }
+      notify('Formule supprimée.', 'success');
+    }
     await renderPlatformDashboard();
   }
 
@@ -652,7 +660,8 @@
         status: $('platformSubscriptionStatus').value,
         trial_ends_at: $('platformTrialEnd').value || null,
         current_period_end: $('platformPeriodEnd').value || null,
-        notes: $('platformSubscriptionNotes').value.trim()
+        notes: $('platformSubscriptionNotes').value.trim(),
+        updated_by: db.currentUser?.id || null
       };
       if (sub) { payload.id = sub.id; payload.started_at = sub.started_at; }
       const button = $('platformSubscriptionSave');
@@ -682,7 +691,7 @@
     $('platformModulesSave').addEventListener('click', async () => {
       const checked = new Set(Array.from(document.querySelectorAll('#platformModulesForm input[name="module"]:checked')).map((el) => el.value));
       const rows = MODULES.map(([key]) => ({
-        hotel_id: hotelId, module_key: key, enabled: checked.has(key), settings: {}
+        hotel_id: hotelId, module_key: key, enabled: checked.has(key), settings: {}, updated_by: db.currentUser?.id || null
       }));
       const button = $('platformModulesSave');
       button.disabled = true;
@@ -711,7 +720,8 @@
       const payload = {
         key: $('platformSettingKey').value.trim(),
         description: $('platformSettingDescription').value.trim(),
-        value
+        value,
+        updated_by: db.currentUser?.id || null
       };
       if (!payload.key) { notify('La clé est obligatoire.', 'warning'); return; }
       const button = $('platformSettingSave');
@@ -823,7 +833,8 @@
 
     const moduleRows = data.hotels.map((hotel) => {
       const hotelModules = data.modules.filter((item) => item.hotel_id === hotel.id);
-      const enabledCount = hotelModules.length ? hotelModules.filter((item) => item.enabled).length : MODULES.length;
+      const configurableModules = hotelModules.filter((item) => item.module_key !== 'dashboard');
+      const enabledCount = configurableModules.length ? configurableModules.filter((item) => item.enabled).length : MODULES.length;
       return '<tr><td><strong>' + esc(hotel.nom) + '</strong></td><td>' +
         enabledCount + ' activés / ' + MODULES.length +
         '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-modules" data-id="' + esc(hotel.id) + '">Configurer</button></td></tr>';
@@ -874,7 +885,7 @@
       '<div class="platform-stats platform-overview-grid">' +
       '<div class="platform-stat"><strong>' + data.plans.length + '</strong><span>Formules SaaS définies</span></div>' +
       '<div class="platform-stat"><strong>' + data.subscriptions.length + '</strong><span>Abonnements enregistrés</span></div>' +
-      '<div class="platform-stat"><strong>' + data.modules.length + '</strong><span>Réglages de modules enregistrés</span></div>' +
+      '<div class="platform-stat"><strong>' + data.modules.filter((item) => item.module_key !== 'dashboard' && item.enabled).length + '</strong><span>Modules actifs sur l’ensemble des hôtels</span></div>' +
       '<div class="platform-stat"><strong>' + data.settings.length + '</strong><span>Paramètres globaux</span></div>' +
       '</div>' +
       '<div class="platform-section-head"><div><h2>Dernières opérations</h2><p>Activité récente de tous les établissements et de la plateforme.</p></div></div>' +
@@ -991,7 +1002,7 @@
       sb.from('hotel_subscriptions').select('*').order('updated_at', {ascending:false}),
       sb.from('hotel_modules').select('*'),
       sb.from('platform_settings').select('*').order('key'),
-      sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id').order('event_at', {ascending:false}).limit(100),
+      sb.from('audit_events').select('id,hotel_id,actor,event_at,table_name,operation,entity_id,before_row,after_row').order('event_at', {ascending:false}).limit(100),
       sb.from('app_collections').select('id,hotel_id,name,data').eq('name','config'),
       sb.from('hotel_roles').select('id,hotel_id,name,description,base_role,permissions,is_system,created_at,updated_at').order('name')
     ]);
