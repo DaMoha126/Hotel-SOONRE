@@ -865,6 +865,17 @@
       '<button class="btn btn-ghost btn-sm" data-action="plan-delete" data-id="' + esc(plan.id) + '">Supprimer</button></div></article>'
     ).join('') || '<p class="platform-note">Aucune formule créée. Ajoute tes formules et tarifs quand ils seront définis.</p>';
 
+    const paymentStatusLabel = (status) => ({pending:'En attente',paid:'Payé',failed:'Échec',refunded:'Remboursé',void:'Annulé'}[status] || status);
+    const paymentMethodLabel = (method) => ({manual:'Saisie manuelle',cash:'Espèces',bank_transfer:'Virement',mobile_money:'Mobile money',card:'Carte (saisie)',other:'Autre'}[method] || method);
+    const paymentRows = (data.paymentRecords || []).map((record) => {
+      const hotel = hotelById[record.hotel_id];
+      const tone = record.status === 'paid' ? 'badge-success' : (record.status === 'pending' ? 'badge-warning' : 'badge-neutral');
+      return '<tr><td>' + dateLabel(record.created_at) + '</td><td><strong>' + esc(hotel?.nom || 'Hôtel supprimé') + '</strong></td>' +
+        '<td>' + esc(money(record.amount, record.currency)) + '</td><td><span class="badge ' + tone + '">' + esc(paymentStatusLabel(record.status)) + '</span></td>' +
+        '<td>' + esc(paymentMethodLabel(record.payment_method)) + '</td><td>' + dateLabel(record.paid_at || record.due_at) + '</td>' +
+        '<td><button class="btn btn-ghost btn-sm" data-action="payment-edit" data-id="' + esc(record.id) + '">Détails / modifier</button></td></tr>';
+    }).join('') || '<tr><td colspan="7">Aucun paiement enregistré.</td></tr>';
+
     const subscriptionRows = data.hotels.map((hotel) => {
       const sub = data.subscriptions.find((item) => item.hotel_id === hotel.id);
       const plan = sub ? planById[sub.plan_id] : null;
@@ -920,7 +931,7 @@
       '</section>' +
       '<nav class="platform-tabs">' +
       '<button class="active" data-platform-tab="overview">Vue générale</button><button data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
-      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button>' +
+      '<button data-platform-tab="roles">Rôles & permissions</button><button data-platform-tab="plans">Formules SaaS</button><button data-platform-tab="subscriptions">Abonnements</button><button data-platform-tab="payments">Paiements & historique</button>' +
       '<button data-platform-tab="modules">Modules</button><button data-platform-tab="settings">Paramètres globaux</button><button data-platform-tab="audit">Journal global</button>' +
       '</nav>' +
       '<section class="platform-panel" id="platform-panel-overview"><div class="platform-section-head"><div><h2>Vue générale de la plateforme</h2><p>Synthèse de l’activité, des établissements et de la configuration SaaS.</p></div><button class="btn btn-ghost btn-sm" data-platform-tab="audit">Consulter le journal complet</button></div>' +
@@ -949,6 +960,9 @@
       '<section class="platform-panel" id="platform-panel-subscriptions" hidden><div class="platform-section-head"><div><h2>Abonnements des hôtels</h2><p>Attribue une formule et gère le statut administratif de chaque abonnement.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Formule</th><th>Statut</th><th>Fin de période</th><th>Actions</th></tr></thead><tbody>' + subscriptionRows + '</tbody></table></div>' +
       '<p class="platform-note">Le statut d’abonnement est conservé séparément du statut opérationnel de l’hôtel. La suspension d’accès se fait depuis la fiche de l’hôtel.</p></section>' +
+      '<section class="platform-panel" id="platform-panel-payments" hidden><div class="platform-section-head"><div><h2>Paiements & historique financier</h2><p>Enregistre les règlements confirmés en dehors de la plateforme et conserve leur historique.</p></div><button class="btn btn-primary" data-action="payment-create">+ Enregistrer un paiement</button></div>' +
+      '<div class="platform-table-wrap"><table><thead><tr><th>Enregistré le</th><th>Hôtel</th><th>Montant</th><th>Statut</th><th>Mode déclaré</th><th>Date règlement / échéance</th><th>Actions</th></tr></thead><tbody>' + paymentRows + '</tbody></table></div>' +
+      '<p class="platform-note">Registre administratif uniquement : aucun paiement n’est déclenché, vérifié automatiquement ou encaissé par Hotel Soonré. Un statut « Payé » signifie que le règlement a été confirmé et saisi manuellement par un Super Administrateur.</p></section>' +
       '<section class="platform-panel" id="platform-panel-modules" hidden><div class="platform-section-head"><div><h2>Modules par hôtel</h2><p>Active ou désactive les espaces fonctionnels de chaque établissement.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Modules activés</th><th>Actions</th></tr></thead><tbody>' + moduleRows + '</tbody></table></div></section>' +
       '<section class="platform-panel" id="platform-panel-settings" hidden><div class="platform-section-head"><div><h2>Paramètres globaux</h2><p>Registre de paramètres de la plateforme, modifiable par le Super Administrateur.</p></div><button class="btn btn-primary" data-action="setting-create">+ Ajouter un paramètre</button></div>' +
@@ -982,6 +996,7 @@
         <nav class="pc-nav">
           <button data-pc-tab="plans"><span>◇</span> Formules SaaS</button>
           <button data-pc-tab="subscriptions"><span>◷</span> Abonnements</button>
+          <button data-pc-tab="payments"><span>▤</span> Paiements & historique</button>
           <button data-pc-tab="modules"><span>▤</span> Modules & fonctionnalités</button>
         </nav>
         <div class="pc-nav-label">CONFIGURATION</div>
@@ -1107,6 +1122,8 @@
         case 'role-delete': deletePlatformRole(id); break;
         case 'user-edit': editPlatformUser(id); break;
         case 'user-reset': resetPlatformUser(id); break;
+        case 'payment-create': paymentModal(null); break;
+        case 'payment-edit': paymentModal(id); break;
         case 'plan-create': planModal(null); break;
         case 'plan-edit': planModal(id); break;
         case 'plan-delete': deletePlan(id); break;
