@@ -132,13 +132,13 @@ async function sendBooking(event){
  }catch(error){notice('bookingMessageBox',errorText(error),'error');}
  finally{button.disabled=false;button.textContent='Envoyer ma demande';}
 }
-const statusLabels={pending:'En attente',contacted:'Hôtel contacté',rejected:'Refusée',cancelled:'Annulée'};
+const statusLabels={pending:'En attente',contacted:'Hôtel contacté',rejected:'Refusée',cancelled:'Annulée',converted:'Réservation confirmée'};
 async function loadRequests(){
  if(!state.user)return;
  const generation=++state.requestGeneration,owner=state.user.id;
  const list=$('requestList');list.replaceChildren(el('p','muted','Chargement…'));
  const {data,error}=await supabase.from('hotel_booking_requests')
-  .select('id,hotel_id,room_type,arrival,departure,guests,estimated_amount,status,manager_note,created_at')
+  .select('id,hotel_id,room_type,arrival,departure,guests,estimated_amount,status,manager_note,reservation_reference,created_at')
   .order('created_at',{ascending:false}).limit(50);
  if(generation!==state.requestGeneration||state.user?.id!==owner)return;
  if(error){list.replaceChildren(el('p','muted','Impossible de charger vos demandes.'));return;}
@@ -151,7 +151,7 @@ async function loadRequests(){
   const badge=el('span','badge '+request.status,statusLabels[request.status]||request.status);
   head.append(title,badge);
   card.append(head,el('p','muted',dateLabel(request.arrival)+' → '+dateLabel(request.departure)+' · '+request.guests+' voyageur(s)'),el('p','muted','Estimation : '+money(request.estimated_amount)));
-  if(request.manager_note)card.append(el('p','','Message de l’hôtel : '+request.manager_note));
+  if(request.status==='converted'&&request.reservation_reference)card.append(el('p','muted','Réservation confirmée · Référence : '+request.reservation_reference));\n  if(request.manager_note)card.append(el('p','','Message de l’hôtel : '+request.manager_note));
   if(['pending','contacted'].includes(request.status)){
    const cancel=el('button','btn danger','Annuler la demande');cancel.type='button';cancel.addEventListener('click',async()=>{
     if(!confirm('Annuler cette demande ?'))return;cancel.disabled=true;
