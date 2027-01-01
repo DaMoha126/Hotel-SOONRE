@@ -15,7 +15,7 @@ assert(migration.includes('ALTER TABLE public.hotel_public_profiles ENABLE ROW L
 assert(migration.includes('DEFAULT false')&&migration.includes('booking_enabled boolean NOT NULL DEFAULT false'),'Hotels are not published or bookable by default');
 assert(migration.includes('REVOKE ALL ON TABLE public.hotel_booking_requests FROM anon')&&migration.includes('REVOKE ALL ON TABLE public.hotel_customer_accounts FROM anon'),'Anonymous database access is revoked');
 assert(migration.includes('SECURITY DEFINER')&&migration.includes("SET search_path=''")&&migration.includes("private.has_permission('bookings.update')"),'Privileged functions use a fixed search path and permission checks');
-assert(migration.includes("email_confirmed_at IS NULL")&&migration.includes("p_status NOT IN ('contacted','rejected')"),'Booking requests require verified email and manager actions are constrained');
+assert(migration.includes("email_confirmed IS NULL")&&migration.includes("p_status NOT IN ('contacted','rejected')"),'Booking requests require verified email and manager actions are constrained');
 assert(settings.includes("hasAppPermission('hotel_settings.update')")&&settings.includes(".upsert(payload"),'Hotel owners manage their own public listing');
 assert(inbox.includes("hasAppPermission('bookings.read')")&&inbox.includes("hasAppPermission('bookings.update')")&&inbox.includes("rpc('review_customer_booking_request'"),'Hotel request inbox is permission-filtered and uses the review RPC');
 assert(!migration.includes('GRANT ALL ON TABLE public.hotel_booking_requests'),'No broad booking request grants');
