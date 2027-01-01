@@ -7000,7 +7000,7 @@ function openPlatformUserModal(){
   <form id="platformUserForm" onsubmit="savePlatformUser(event)">
    <div class="form-grid">
     <div class="form-group"><label>Identifiant *</label><input id="platformUserLogin" class="form-control" required maxlength="80"></div>
-    <div class="form-group"><label>Mot de passe temporaire *</label><input id="platformUserPassword" type="password" class="form-control" minlength="8" required autocomplete="new-password"></div>
+    <div class="form-group"><label>Mot de passe temporaire (12 caractères minimum) *</label><input id="platformUserPassword" type="password" class="form-control" minlength="12" required autocomplete="new-password"></div>
     <div class="form-group full"><label>Nom complet *</label><input id="platformUserName" class="form-control" required maxlength="200"></div>
     <div class="form-group full"><label>Hôtel *</label><select id="platformUserHotel" class="form-control">${hotels.map(h=>'<option value="'+escapeInline(h.id)+'">'+escapeHtml(h.nom)+'</option>').join('')}</select></div>
     <div class="form-group full"><label>Rôle *</label><select id="platformUserRole" class="form-control"><option>Directeur Général</option><option>Gérant</option><option>Accueil / Réception</option><option>Ménage</option><option>Maintenance</option></select></div>
@@ -7013,7 +7013,7 @@ async function savePlatformUser(event){
  event.preventDefault();if(!canCreateHotel())return;
  const form=document.getElementById('platformUserForm');if(!form||form.dataset.busy==='1')return;
  const login=document.getElementById('platformUserLogin').value.trim(),password=document.getElementById('platformUserPassword').value,nom=document.getElementById('platformUserName').value.trim(),hotel_id=document.getElementById('platformUserHotel').value,role=document.getElementById('platformUserRole').value;
- if(!login||password.length<8||!nom||!availableHotels.some(h=>h.id===hotel_id)){toast('Vérifiez les informations du compte','warning');return;}
+ if(!login||password.length<12||!nom||!availableHotels.some(h=>h.id===hotel_id)){toast('Vérifiez les informations du compte (mot de passe : 12 caractères minimum)','warning');return;}
  form.dataset.busy='1';
  try{
   const {data,error}=await sb.functions.invoke('create-user',{body:{login,password,nom,role,hotel_id}});
