@@ -574,7 +574,7 @@
       '<div class="platform-modal-grid">' +
       '<div class="form-group"><label>Code unique</label><input id="platformPlanCode" class="form-control" required maxlength="40" value="' + esc(plan?.code || '') + '"></div>' +
       '<div class="form-group"><label>Nom de la formule</label><input id="platformPlanName" class="form-control" required maxlength="100" value="' + esc(plan?.name || '') + '"></div>' +
-      '<div class="form-group"><label>Prix</label><input id="platformPlanPrice" type="number" min="0" step="1" class="form-control" required value="' + esc(plan?.price ?? 0) + '"></div>' +
+      '<div class="form-group"><label>Prix (facultatif pendant la préparation)</label><input id="platformPlanPrice" type="number" min="0" step="1" class="form-control" value="' + esc(plan?.features?.commercial_status === 'draft' ? '' : (plan?.price ?? '')) + '" placeholder="À définir"></div>' +
       '<div class="form-group"><label>Devise</label><select id="platformPlanCurrency" class="form-control"><option value="XOF">FCFA (XOF)</option><option value="EUR">EUR</option><option value="USD">USD</option></select></div>' +
       '<div class="form-group"><label>Facturation</label><select id="platformPlanInterval" class="form-control"><option value="monthly">Mensuelle</option><option value="yearly">Annuelle</option></select></div>' +
       '<div class="form-group"><label>Nombre maximum de chambres</label><input id="platformPlanRooms" type="number" min="0" class="form-control" value="' + esc(plan?.max_rooms ?? '') + '" placeholder="Illimité si vide"></div>' +
@@ -582,11 +582,21 @@
       '<div class="form-group"><label>Nombre maximum de bâtiments</label><input id="platformPlanBuildings" type="number" min="0" class="form-control" value="' + esc(plan?.max_buildings ?? '') + '" placeholder="Illimité si vide"></div>' +
       '</div><div class="form-group"><label>Description</label><textarea id="platformPlanDescription" class="form-control" rows="2">' + esc(plan?.description || '') + '</textarea></div>' +
       '<div class="form-group"><label>Options (JSON)</label><textarea id="platformPlanFeatures" class="form-control" rows="3">' + esc(JSON.stringify(plan?.features || {}, null, 2)) + '</textarea></div>' +
-      '<label><input id="platformPlanActive" type="checkbox"' + (plan ? (plan.active ? ' checked' : '') : ' checked') + '> Formule active</label></form>';
+      '<div class="platform-note">Une limite vide reste non définie pendant la préparation. Elle ne sera pas appliquée automatiquement à un hôtel.</div>' +
+      '<label><input id="platformPlanDraft" type="checkbox"' + (!plan || plan?.features?.commercial_status === 'draft' ? ' checked' : '') + '> Brouillon : prix et limites encore à définir (non commercialisé)</label><br>' +
+      '<label><input id="platformPlanActive" type="checkbox"' + (plan && plan.features?.commercial_status !== 'draft' && plan.active ? ' checked' : '') + (!plan || plan?.features?.commercial_status === 'draft' ? ' disabled' : '') + '> Formule active</label></form>';
     openModal(plan ? 'Modifier une formule SaaS' : 'Créer une formule SaaS', body,
       '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button class="btn btn-primary" id="platformPlanSave">Enregistrer</button>');
     $('platformPlanCurrency').value = plan?.currency || 'XOF';
     $('platformPlanInterval').value = plan?.billing_interval || 'monthly';
+    const syncDraftFields = () => {
+      const draft = $('platformPlanDraft').checked;
+      $('platformPlanPrice').disabled = draft;
+      $('platformPlanActive').disabled = draft;
+      if (draft) $('platformPlanActive').checked = false;
+    };
+    $('platformPlanDraft').addEventListener('change', syncDraftFields);
+    syncDraftFields();
     $('platformPlanSave').addEventListener('click', savePlan);
     $('platformPlanForm').dataset.planId = plan?.id || '';
   }
@@ -601,19 +611,28 @@
       code: $('platformPlanCode').value.trim().toLowerCase(),
       name: $('platformPlanName').value.trim(),
       description: $('platformPlanDescription').value.trim(),
-      price: Number($('platformPlanPrice').value),
+      price: $('platformPlanDraft').checked ? 0 : Number($('platformPlanPrice').value),
       currency: $('platformPlanCurrency').value,
       billing_interval: $('platformPlanInterval').value,
       max_rooms: $('platformPlanRooms').value === '' ? null : Number($('platformPlanRooms').value),
       max_users: $('platformPlanUsers').value === '' ? null : Number($('platformPlanUsers').value),
       max_buildings: $('platformPlanBuildings').value === '' ? null : Number($('platformPlanBuildings').value),
-      features,
-      active: $('platformPlanActive').checked,
+      features: {...features, commercial_status: $('platformPlanDraft').checked ? 'draft' : 'published'},
+      active: $('platformPlanDraft').checked ? false : $('platformPlanActive').checked,
       updated_by: db.currentUser?.id || null
     };
-    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(payload.code) || !payload.name || !Number.isFinite(payload.price) || payload.price < 0 || !features || typeof features !== 'object' || Array.isArray(features)) {
-      notify('Vérifie le code (lettres/chiffres, tirets), le nom, le prix et les options JSON.', 'warning');
+    const draft = $('platformPlanDraft').checked;
+    if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(payload.code) || !payload.name ||
+        (!draft && (!Number.isFinite(payload.price) || payload.price < 0)) ||
+        !features || typeof features !== 'object' || Array.isArray(features)) {
+      notify('Vérifie le code, le nom, le prix (hors brouillon) et les options JSON.', 'warning');
       return;
+    }
+    for (const key of ['max_rooms','max_users','max_buildings']) {
+      if (payload[key] !== null && (!Number.isInteger(payload[key]) || payload[key] < 0)) {
+        notify('Les limites doivent être des nombres entiers positifs ou rester vides.', 'warning');
+        return;
+      }
     }
     const id = form.dataset.planId;
     if (id) payload.id = id;
@@ -835,7 +854,7 @@
     const mrr = data.subscriptions.reduce((sum, sub) => {
       if (effectiveSubscriptionStatus(sub) !== 'active') return sum;
       const plan = planById[sub.plan_id];
-      if (!plan || plan.currency !== 'XOF') return sum;
+      if (!plan || plan.features?.commercial_status === 'draft' || plan.currency !== 'XOF') return sum;
       return sum + Number(plan.price || 0) / (plan.billing_interval === 'yearly' ? 12 : 1);
     }, 0);
 
@@ -878,10 +897,10 @@
     const planCards = data.plans.map((plan) =>
       '<article class="platform-plan"><div><div class="platform-eyebrow">FORMULE SAAS</div><h3>' + esc(plan.name) + '</h3>' +
       '<div class="platform-muted">' + esc(plan.code) + ' · ' + (plan.billing_interval === 'yearly' ? 'Annuel' : 'Mensuel') + '</div></div>' +
-      '<strong>' + esc(money(plan.price, plan.currency)) + '</strong>' +
+      '<strong>' + esc(plan.features?.commercial_status === 'draft' ? 'Prix à définir' : money(plan.price, plan.currency)) + '</strong>' +
       '<div class="platform-muted">' + esc(plan.description || 'Aucune description') + '</div>' +
-      '<div class="platform-muted">Chambres : ' + esc(plan.max_rooms ?? 'Illimité') + ' · Utilisateurs : ' + esc(plan.max_users ?? 'Illimité') + '</div>' +
-      '<span class="badge ' + (plan.active ? 'badge-success' : 'badge-neutral') + '">' + (plan.active ? 'Active' : 'Inactive') + '</span>' +
+      '<div class="platform-muted">Chambres : ' + esc(plan.max_rooms ?? (plan.features?.commercial_status === 'draft' ? 'À définir' : 'Illimité')) + ' · Utilisateurs : ' + esc(plan.max_users ?? (plan.features?.commercial_status === 'draft' ? 'À définir' : 'Illimité')) + ' · Bâtiments : ' + esc(plan.max_buildings ?? (plan.features?.commercial_status === 'draft' ? 'À définir' : 'Illimité')) + '</div>' +
+      '<span class="badge ' + (plan.features?.commercial_status === 'draft' ? 'badge-warning' : plan.active ? 'badge-success' : 'badge-neutral') + '">' + (plan.features?.commercial_status === 'draft' ? 'Brouillon · non commercialisée' : plan.active ? 'Active' : 'Inactive') + '</span>' +
       '<div class="platform-actions"><button class="btn btn-ghost btn-sm" data-action="plan-edit" data-id="' + esc(plan.id) + '">Modifier</button>' +
       '<button class="btn btn-ghost btn-sm" data-action="plan-delete" data-id="' + esc(plan.id) + '">Supprimer</button></div></article>'
     ).join('') || '<p class="platform-note">Aucune formule créée. Ajoute tes formules et tarifs quand ils seront définis.</p>';
@@ -979,7 +998,7 @@
       '<div class="platform-table-wrap"><table><thead><tr><th>Rôle</th><th>Hôtel</th><th>Profil de départ</th><th>Utilisateurs</th><th>Type</th><th>Actions</th></tr></thead><tbody>' + roleRows + '</tbody></table></div>' +
       '<p class="platform-note">Les rôles prédéfinis sont modifiables mais ne peuvent pas être supprimés. Un rôle personnalisé ne peut pas être supprimé tant qu’il est attribué à un utilisateur. Les autorisations sont vérifiées par Supabase.</p></section>' +
       '<section class="platform-panel" id="platform-panel-plans" hidden><div class="platform-section-head"><div><h2>Formules SaaS</h2><p>Définis les tarifs, limites et options commerciales de tes offres.</p></div><button class="btn btn-primary" data-action="plan-create">+ Nouvelle formule</button></div>' +
-      '<div class="platform-plan-grid">' + planCards + '</div><p class="platform-note">Les prix et formules sont enregistrés dans le SaaS. Aucun paiement réel n’est encaissé : la connexion à un prestataire de paiement reste à intégrer.</p></section>' +
+      '<div class="platform-plan-grid">' + planCards + '</div><p class="platform-note">MODE PRÉPARATION : crée des formules en brouillon sans prix ni quotas définitifs. Les brouillons sont désactivés et exclus des revenus récurrents. Les limites configurées ici sont descriptives : aucune limite commerciale ne bloque actuellement la création de chambres, de comptes ou de bâtiments. Leur application sera développée séparément après validation des règles. Aucun paiement réel n’est encaissé.</p></section>' +
       '<section class="platform-panel" id="platform-panel-subscriptions" hidden><div class="platform-section-head"><div><h2>Abonnements des hôtels</h2><p>Attribue une formule et gère le statut administratif de chaque abonnement.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Formule</th><th>Statut</th><th>Fin de période</th><th>Actions</th></tr></thead><tbody>' + subscriptionRows + '</tbody></table></div>' +
       '<p class="platform-note">Le statut d’abonnement est conservé séparément du statut opérationnel de l’hôtel. La suspension d’accès se fait depuis la fiche de l’hôtel.</p></section>' +
