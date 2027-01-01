@@ -285,7 +285,7 @@
         notify('Vérifie le nom commercial, la raison sociale, la TVA et le seuil de remise.', 'warning');
         return;
       }
-      if (next.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(next.email)) {
+      if (next.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.email)) {
         notify('L’adresse e-mail du contact est invalide.', 'warning');
         return;
       }
