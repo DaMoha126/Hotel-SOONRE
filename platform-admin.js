@@ -135,9 +135,8 @@
     if (isSuperAdmin()) return;
     document.querySelectorAll('.nav-item[data-page]').forEach((item) => {
       const key = item.dataset.page;
-      if (Object.prototype.hasOwnProperty.call(moduleFlags, key) && moduleFlags[key] === false) {
-        item.style.display = 'none';
-      }
+      item.style.display = Object.prototype.hasOwnProperty.call(moduleFlags, key) && moduleFlags[key] === false
+        ? 'none' : '';
     });
   }
 
@@ -494,9 +493,10 @@
     const suspendedHotels = data.hotels.filter((hotel) => hotel.status === 'suspended').length;
     const activeUsers = data.profiles.filter((user) => user.actif).length;
     const activeSubs = data.subscriptions.filter((sub) => sub.status === 'active').length;
-    const mrr = data.subscriptions.filter((sub) => sub.status === 'active').reduce((sum, sub) => {
+    const mrr = data.subscriptions.reduce((sum, sub) => {
+      if (sub.status !== 'active') return sum;
       const plan = planById[sub.plan_id];
-      if (!plan) return sum;
+      if (!plan || plan.currency !== 'XOF') return sum;
       return sum + Number(plan.price || 0) / (plan.billing_interval === 'yearly' ? 12 : 1);
     }, 0);
 
@@ -578,7 +578,7 @@
       '<div class="platform-stat"><strong>' + data.profiles.length + '</strong><span>Comptes utilisateurs</span></div>' +
       '<div class="platform-stat"><strong>' + activeUsers + '</strong><span>Comptes actifs</span></div>' +
       '<div class="platform-stat"><strong>' + activeSubs + '</strong><span>Abonnements actifs</span></div>' +
-      '<div class="platform-stat"><strong>' + esc(money(mrr, 'FCFA')) + '</strong><span>Revenu mensuel théorique des abonnements actifs</span></div>' +
+      '<div class="platform-stat"><strong>' + esc(money(mrr, 'FCFA')) + '</strong><span>Revenu mensuel théorique (formules XOF uniquement)</span></div>' +
       '</section>' +
       '<nav class="platform-tabs">' +
       '<button class="active" data-platform-tab="hotels">Hôtels</button><button data-platform-tab="users">Utilisateurs</button>' +
@@ -643,6 +643,7 @@
     availableHotels = platformData.hotels;
     if ($('activeHotel') && availableHotels.some((hotel) => hotel.id === db.hotelId)) {
       originalMountHotelSelector(availableHotels, db.hotelId);
+      availableHotels = platformData.hotels;
       const selector = $('activeHotel');
       if (selector) selector.onchange = () => switchHotelWorkspace(selector.value, platformWorkspaceMode);
     }
