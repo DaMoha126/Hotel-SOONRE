@@ -7,6 +7,7 @@
   const originalLoadCloudState = window.loadCloudState;
   const originalMountHotelSelector = window.mountHotelSelector;
   const originalChargerSessionUtilisateur = window.chargerSessionUtilisateur;
+  const originalSaveHotel = window.saveHotel;
   const originalDashboardMarkup = document.getElementById('page-dashboard')?.innerHTML || '';
 
   let platformWorkspaceMode = false;
@@ -543,11 +544,13 @@
         '<td>' + dateLabel(sub?.current_period_end) + '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-subscription" data-id="' + esc(hotel.id) + '">Gérer</button></td></tr>';
     }).join('');
 
-    const moduleRows = data.hotels.map((hotel) =>
-      '<tr><td><strong>' + esc(hotel.nom) + '</strong></td><td>' +
-      data.modules.filter((item) => item.hotel_id === hotel.id && item.enabled).length + ' activés / ' + MODULES.length +
-      '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-modules" data-id="' + esc(hotel.id) + '">Configurer</button></td></tr>'
-    ).join('');
+    const moduleRows = data.hotels.map((hotel) => {
+      const hotelModules = data.modules.filter((item) => item.hotel_id === hotel.id);
+      const enabledCount = hotelModules.length ? hotelModules.filter((item) => item.enabled).length : MODULES.length;
+      return '<tr><td><strong>' + esc(hotel.nom) + '</strong></td><td>' +
+        enabledCount + ' activés / ' + MODULES.length +
+        '</td><td><button class="btn btn-ghost btn-sm" data-action="hotel-modules" data-id="' + esc(hotel.id) + '">Configurer</button></td></tr>';
+    }).join('');
 
     const settingRows = data.settings.map((setting) =>
       '<tr><td><strong>' + esc(setting.key) + '</strong></td><td>' + esc(setting.description || '—') + '</td>' +
@@ -720,12 +723,16 @@
   };
 
   window.showPage = function (name) {
+    if (!isSuperAdmin() && Object.prototype.hasOwnProperty.call(moduleFlags, name) && moduleFlags[name] === false) {
+      notify('Ce module est désactivé pour cet hôtel.', 'warning');
+      return;
+    }
     if (isSuperAdmin() && name !== 'dashboard') {
-      platformWorkspaceMode = true;
       if (Object.prototype.hasOwnProperty.call(moduleFlags, name) && moduleFlags[name] === false) {
         notify('Ce module est désactivé pour cet hôtel.', 'warning');
         return;
       }
+      platformWorkspaceMode = true;
     }
     if (isSuperAdmin() && name === 'dashboard' && platformWorkspaceMode) {
       restoreHotelDashboardMarkup();
@@ -783,6 +790,14 @@
     await loadHotelModuleFlags();
     return result;
   };
+
+  if (typeof originalSaveHotel === 'function') {
+    window.saveHotel = async function () {
+      const result = await originalSaveHotel.apply(this, arguments);
+      if (isSuperAdmin() && !platformWorkspaceMode) await renderPlatformDashboard();
+      return result;
+    };
+  }
 
   injectStyles();
 })();
