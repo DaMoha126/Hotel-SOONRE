@@ -34,7 +34,7 @@ async function onSignedIn(user){
  show($('authPanel'),false);show($('accountPanel'),true);
  $('customerEmail').textContent=user.email||'';
  $('customerGreeting').textContent=(user.user_metadata?.full_name||user.email?.split('@')[0]||'Client').split(' ')[0];
- await Promise.all([loadAccount(),loadHotels(),loadRequests()]);
+ await loadAccount();await loadHotels();await loadRequests();
 }
 async function loadAccount(){
  const {data,error}=await supabase.from('hotel_customer_accounts').select('user_id,full_name,phone').eq('user_id',state.user.id).maybeSingle();
@@ -113,7 +113,7 @@ function selectRoom(room){
  const nights=Math.round((new Date($('departureDate').value+'T12:00:00')-new Date($('arrivalDate').value+'T12:00:00'))/86400000);
  $('selectedRoomTitle').textContent=room.room_type;
  $('selectedRoomEstimate').textContent='Estimation indicative à partir de '+money(Number(room.min_price)*nights)+' pour '+nights+' nuit(s). Le tarif final sera confirmé par l’hôtel.';
- show($('bookingForm'),true);renderRooms();
+ renderRooms();show($('bookingForm'),true);
 }
 async function sendBooking(event){
  event.preventDefault();
