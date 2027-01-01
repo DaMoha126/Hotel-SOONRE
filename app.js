@@ -16,11 +16,13 @@ function loginToEmail(login){return login.includes('@')?login.toLowerCase():logi
 // -- Conversion JS (camelCase, dans db.*) <-> lignes Supabase (snake_case) --
 function chambreToDb(c){
   return { id:c.id, hotel_id:db.hotelId, numero:c.numero, type:c.type, bloc:c.bloc||null,
-    etage:c.etage??1, capacite:c.capacite||1, prix:c.prix||0, statut:c.statut,
+    etage:c.etage??1, building_id:c.buildingId||null, floor_id:c.floorId||null,
+    capacite:c.capacite||1, prix:c.prix||0, statut:c.statut,
     climatisee:!!c.climatisee, eau_chaude:!!c.eauChaude, equipements:c.equipements||null };
 }
 function chambreFromDb(r){
-  return { id:r.id, numero:r.numero, type:r.type, bloc:r.bloc, etage:r.etage, capacite:r.capacite,
+  return { id:r.id, numero:r.numero, type:r.type, bloc:r.bloc, etage:r.etage,
+    buildingId:r.building_id||null, floorId:r.floor_id||null, capacite:r.capacite,
     prix:Number(r.prix), statut:r.statut, climatisee:r.climatisee, eauChaude:r.eau_chaude, equipements:r.equipements };
 }
 function clientToDb(c){
@@ -211,6 +213,8 @@ let db = {
   config: {...defaultConfig},
   users:[],
   chambres:[],
+  batiments:[],
+  etages:[],
   clients:[],
   reservations:[],
   menu:[],
@@ -463,6 +467,7 @@ async function renderSaasUsageNotice(){
   };
   addWarning('Chambres',Number(usage.rooms_count || 0),usage.room_limit);
   addWarning('Comptes actifs',Number(usage.active_users_count || 0),usage.user_limit);
+  addWarning('Bâtiments',Number(usage.buildings_count || 0),usage.building_limit);
   let card = document.getElementById('saasUsageNotice');
   if(!warnings.length){card?.remove();return;}
   if(!card){card=document.createElement('div');card.id='saasUsageNotice';card.className='card';}
@@ -879,41 +884,65 @@ function switchRoomView(){
 function renderRooms(){
   const st = document.getElementById('roomFilter')?.value||'';
   const tp = document.getElementById('roomTypeFilter')?.value||'';
-  const bl = document.getElementById('roomBlocFilter')?.value||'';
+  const blockFilter = document.getElementById('roomBlocFilter');
+  const selectedBuilding = blockFilter?.value||'';
+  if(blockFilter){
+    const current=selectedBuilding;
+    blockFilter.innerHTML='<option value="">Tous bâtiments</option>'+(db.batiments||[]).filter(b=>b.is_active!==false).map(b=>`<option value="${escapeHtml(b.id)}">${escapeHtml(b.name)}</option>`).join('');
+    blockFilter.value=current;
+  }
   let list = db.chambres.filter(c=>{
     if(st && c.statut!==st) return false;
     if(tp && c.type!==tp) return false;
-    if(bl && c.bloc!==bl) return false;
+    if(selectedBuilding && c.buildingId!==selectedBuilding) return false;
     return true;
   }).sort((a,b)=>(a.numero||'').localeCompare(b.numero||''));
 
   if(roomView==='grid'){
-    document.getElementById('roomsGrid').innerHTML = list.length ? list.map(c=>`
+    document.getElementById('roomsGrid').innerHTML = list.length ? list.map(c=>{
+      const building=db.batiments.find(b=>b.id===c.buildingId);
+      const floor=db.etages.find(f=>f.id===c.floorId);
+      return `
       <div class="room-card ${escapeHtml(c.statut)}" onclick="viewRoom('${escapeInline(c.id)}')">
         <div class="room-status">${escapeHtml(c.statut)}</div>
         <div class="room-num">${escapeHtml(c.numero)}</div>
         <div class="room-type">${escapeHtml(c.type)}${escapeHtml(c.eauChaude?' 🔥':'')}</div>
-        <div style="font-size:10px;color:var(--muted);margin:4px 0">${escapeHtml((c.bloc||'').split('—')[1]||'')}</div>
+        <div style="font-size:10px;color:var(--muted);margin:4px 0">${escapeHtml(building?.name||c.bloc||'Bâtiment non renseigné')} · ${escapeHtml(floor?.name||('Étage '+(c.etage??0)))}</div>
         <div class="room-price">${escapeHtml(fmt(c.prix))}</div>
-      </div>
-    `).join('') : `<div class="empty" style="grid-column:1/-1"><div class="icon">🛏️</div>Aucune chambre</div>`;
+      </div>`;
+    }).join('') : `<div class="empty" style="grid-column:1/-1"><div class="icon">🛏️</div>Aucune chambre</div>`;
   } else {
-    document.getElementById('roomsTable').innerHTML = list.length ? list.map(c=>`
-      <tr>
+    document.getElementById('roomsTable').innerHTML = list.length ? list.map(c=>{
+      const building=db.batiments.find(b=>b.id===c.buildingId);
+      const floor=db.etages.find(f=>f.id===c.floorId);
+      return `<tr>
         <td><strong>${escapeHtml(c.numero)}</strong></td><td>${escapeHtml(c.type)}${escapeHtml(c.eauChaude?' 🔥':'')}</td>
-        <td>${escapeHtml((c.bloc||'').split('—')[0]||'')}</td>
+        <td>${escapeHtml(building?.name||c.bloc||'-')} · ${escapeHtml(floor?.name||('Étage '+(c.etage??0)))}</td>
         <td>${escapeHtml(c.capacite)} pers.</td><td>${escapeHtml(fmt(c.prix))}</td>
         <td>${statutBadge(c.statut)}</td>
         <td>
           <button class="btn btn-sm btn-ghost" onclick="editRoom('${escapeInline(c.id)}')" aria-label="Modifier" title="Modifier">✎</button>
           <button class="btn btn-sm btn-danger" onclick="deleteRoom('${escapeInline(c.id)}')" aria-label="Supprimer" title="Supprimer">×</button>
         </td>
-      </tr>
-    `).join('') : `<tr><td colspan="7" class="empty">Aucune chambre</td></tr>`;
+      </tr>`;
+    }).join('') : `<tr><td colspan="7" class="empty">Aucune chambre</td></tr>`;
   }
+}
+function refreshRoomFloorOptions(selectedId=''){
+  const buildingId=document.getElementById('chBuilding')?.value;
+  const select=document.getElementById('chFloor');
+  if(!select)return;
+  const floors=(db.etages||[]).filter(f=>f.building_id===buildingId);
+  select.innerHTML=floors.map(f=>`<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join('');
+  if(selectedId&&floors.some(f=>f.id===selectedId))select.value=selectedId;
 }
 function openRoomModal(id){
   const r = id ? db.chambres.find(x=>x.id===id) : null;
+  const buildings=(db.batiments||[]).filter(b=>b.is_active!==false || (r&&b.id===r.buildingId));
+  if(!buildings.length){toast('Créez d’abord un bâtiment et au moins un étage.','warning');openStructureManager();return;}
+  const selectedBuilding=r?.buildingId||buildings[0].id;
+  const availableFloors=db.etages.filter(f=>f.building_id===selectedBuilding);
+  if(!availableFloors.length){toast('Ajoutez d’abord un étage à ce bâtiment.','warning');openStructureManager();return;}
   openModal(id?'Modifier chambre':'Nouvelle chambre',`
     <form id="roomForm" onsubmit="saveRoom(event,'${escapeInline(id||'')}')">
       <div class="form-grid">
@@ -923,9 +952,14 @@ function openRoomModal(id){
             ${['Ventilée','Climatisée','VIP Ventilée','VIP Climatisée','Bungalow Ventilé'].map(t=>`<option ${escapeHtml(r&&r.type===t?'selected':'')}>${escapeHtml(t)}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group"><label>Bloc</label>
-          <select class="form-control" id="chBloc">
-            ${['Bloc 01 — MONUC / RDC','Bloc 02 — ONUCI / RCI','Bloc 03 — AES / VIP CEDEAO','Bloc 04 — Bungalows'].map(b=>`<option ${escapeHtml(r&&r.bloc===b?'selected':'')}>${escapeHtml(b)}</option>`).join('')}
+        <div class="form-group"><label>Bâtiment *</label>
+          <select class="form-control" id="chBuilding" required onchange="refreshRoomFloorOptions()">
+            ${buildings.map(b=>`<option value="${escapeHtml(b.id)}" ${b.id===selectedBuilding?'selected':''}>${escapeHtml(b.name)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group"><label>Étage *</label>
+          <select class="form-control" id="chFloor" required>
+            ${availableFloors.map(f=>`<option value="${escapeHtml(f.id)}" ${r?.floorId===f.id?'selected':''}>${escapeHtml(f.name)}</option>`).join('')}
           </select>
         </div>
         <div class="form-group"><label>Eau chaude</label>
@@ -934,7 +968,6 @@ function openRoomModal(id){
             <option value="true" ${escapeHtml(r&&r.eauChaude?'selected':'')}>Oui</option>
           </select>
         </div>
-        <div class="form-group"><label>Étage (0 = rez-de-chaussée)</label><input type="number" class="form-control" id="chEtage" required value="${escapeHtml(r?r.etage??0:0)}" min="-5" max="200"></div>
         <div class="form-group"><label>Capacité</label><input type="number" class="form-control" id="chCap" value="${escapeHtml(r?r.capacite:2)}" min="1"></div>
         <div class="form-group"><label>Prix / nuit (FCFA) *</label><input type="number" class="form-control" id="chPrix" required value="${escapeHtml(r?r.prix:25000)}" min="0"></div>
         <div class="form-group"><label>Statut</label>
@@ -947,37 +980,45 @@ function openRoomModal(id){
         </div>
         <div class="form-group full"><label>Équipements</label><textarea class="form-control" id="chEquip">${escapeHtml(r?r.equipements||'':'')}</textarea></div>
       </div>
+      <p class="form-hint">Le bâtiment et l’étage sont enregistrés dans le registre de l’hôtel.</p>
     </form>
   `,`<button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
      <button class="btn btn-primary" onclick="document.getElementById('roomForm').requestSubmit()">💾 Enregistrer</button>`);
 }
 function saveRoom(e,id){
   e.preventDefault();
+  const building=db.batiments.find(b=>b.id===document.getElementById('chBuilding').value);
+  const floor=db.etages.find(f=>f.id===document.getElementById('chFloor').value);
+  if(!building||!floor||floor.building_id!==building.id){toast('Sélectionnez un bâtiment et un étage valides.','warning');return;}
   const data = {
-    numero:document.getElementById('chNum').value,
+    numero:document.getElementById('chNum').value.trim(),
     type:document.getElementById('chType').value,
-    bloc:document.getElementById('chBloc').value,
+    bloc:building.name,
+    buildingId:building.id,
+    floorId:floor.id,
+    etage:floor.level_number,
     eauChaude:document.getElementById('chEauChaude').value==='true',
     climatisee:document.getElementById('chType').value.includes('Climatisée'),
-    etage:parseInt(document.getElementById('chEtage').value),
     capacite:parseInt(document.getElementById('chCap').value)||1,
     prix:parseFloat(document.getElementById('chPrix').value)||0,
     statut:document.getElementById('chStatut').value,
     equipements:document.getElementById('chEquip').value
   };
-  data.numero=data.numero.trim();
-  if(!data.numero||!Number.isFinite(data.prix)||data.prix<0||!Number.isInteger(data.etage)||data.capacite<1||db.chambres.some(c=>c.id!==id&&c.numero.trim().toLowerCase()===data.numero.toLowerCase())){toast('Numéro déjà utilisé ou caractéristiques invalides','warning');return;}
+  if(!data.numero||!Number.isFinite(data.prix)||data.prix<0||!Number.isInteger(data.capacite)||data.capacite<1||db.chambres.some(c=>c.id!==id&&c.numero.trim().toLowerCase()===data.numero.toLowerCase())){toast('Numéro déjà utilisé ou caractéristiques invalides','warning');return;}
   if(id) Object.assign(db.chambres.find(x=>x.id===id),data);
   else db.chambres.push({id:uid('rm'),...data});
   saveDB();closeModal();renderRooms();toast('Enregistré');
 }
 function viewRoom(id){
   const c = db.chambres.find(x=>x.id===id);
+  const building=db.batiments.find(b=>b.id===c.buildingId);
+  const floor=db.etages.find(f=>f.id===c.floorId);
   openModal(`Chambre ${c.numero}`,`
     <div class="form-grid">
       <div><h5 style="color:var(--muted);font-size:11px">TYPE</h5><div style="font-weight:600">${escapeHtml(c.type)}</div></div>
       <div><h5 style="color:var(--muted);font-size:11px">STATUT</h5><div>${statutBadge(c.statut)}</div></div>
-      <div><h5 style="color:var(--muted);font-size:11px">ÉTAGE</h5><div>${escapeHtml(c.etage)}</div></div>
+      <div><h5 style="color:var(--muted);font-size:11px">BÂTIMENT</h5><div>${escapeHtml(building?.name||c.bloc||'-')}</div></div>
+      <div><h5 style="color:var(--muted);font-size:11px">ÉTAGE</h5><div>${escapeHtml(floor?.name||('Étage '+(c.etage??0)))}</div></div>
       <div><h5 style="color:var(--muted);font-size:11px">CAPACITÉ</h5><div>${escapeHtml(c.capacite)} personnes</div></div>
       <div><h5 style="color:var(--muted);font-size:11px">PRIX / NUIT</h5><div style="font-weight:700;font-size:16px;color:var(--brown-dark)">${escapeHtml(fmt(c.prix))}</div></div>
     </div>
@@ -991,11 +1032,93 @@ function editRoom(id){openRoomModal(id)}
 function deleteRoom(id){
   confirmDialog('Supprimer cette chambre ?',()=>{
     db.chambres = db.chambres.filter(x=>x.id!==id);
-    // Deletion is committed atomically by the versioned synchronizer.
     saveDB();renderRooms();toast('Supprimée');
   });
 }
 
+function openStructureManager(){
+  const canWrite=!!db.currentUser&&(db.currentUser.permissions?hasAppPermission('rooms.create'):isManager());
+  const buildings=(db.batiments||[]).slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)||a.name.localeCompare(b.name));
+  const content=`
+    <div class="stacked-form">
+      <div class="card">
+        <div class="card-header"><h3>Bâtiments de l’hôtel</h3></div>
+        <form onsubmit="createBuilding(event)" class="form-grid">
+          <div class="form-group"><label>Nom du bâtiment *</label><input class="form-control" id="newBuildingName" required maxlength="120" placeholder="Ex. Bâtiment principal"></div>
+          <div class="form-group"><label>Code (facultatif)</label><input class="form-control" id="newBuildingCode" maxlength="30" placeholder="Ex. BAT-A"></div>
+          <div class="form-group full"><label>Description</label><input class="form-control" id="newBuildingDescription" maxlength="500" placeholder="Aile, bâtiment annexe, bungalows…"></div>
+          <div class="form-group full"><button class="btn btn-primary" type="submit" ${canWrite?'':'disabled'}>+ Ajouter le bâtiment</button></div>
+        </form>
+      </div>
+      ${buildings.map(b=>{
+        const floors=(db.etages||[]).filter(f=>f.building_id===b.id).sort((a,b)=>a.level_number-b.level_number);
+        const roomCount=db.chambres.filter(r=>r.buildingId===b.id).length;
+        return `<div class="card">
+          <div class="card-header"><div><h3>${escapeHtml(b.name)}</h3><small>${escapeHtml(b.code||'Sans code')} · ${roomCount} chambre(s)</small></div>
+            <div class="actions"><button class="btn btn-sm btn-ghost" onclick="renameBuilding('${escapeInline(b.id)}')" ${canWrite?'':'disabled'}>Renommer</button>
+            <button class="btn btn-sm btn-ghost" onclick="toggleBuilding('${escapeInline(b.id)}')" ${canWrite?'':'disabled'}>${b.is_active?'Désactiver':'Réactiver'}</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Étage</th><th>Niveau</th><th>Chambres</th><th>Actions</th></tr></thead><tbody>
+            ${floors.map(f=>`<tr><td>${escapeHtml(f.name)}</td><td>${escapeHtml(f.level_number)}</td><td>${db.chambres.filter(r=>r.floorId===f.id).length}</td><td><button class="btn btn-sm btn-ghost" onclick="renameFloor('${escapeInline(f.id)}')" ${canWrite?'':'disabled'}>Renommer</button><button class="btn btn-sm btn-danger" onclick="deleteFloor('${escapeInline(f.id)}')" ${canWrite?'':'disabled'}>Supprimer</button></td></tr>`).join('')||'<tr><td colspan="4" class="empty">Aucun étage configuré</td></tr>'}
+          </tbody></table></div>
+          <form onsubmit="createFloor(event,'${escapeInline(b.id)}')" class="form-grid" style="margin-top:12px">
+            <div class="form-group"><label>Nom de l’étage *</label><input class="form-control" name="floorName" required maxlength="100" placeholder="Rez-de-chaussée"></div>
+            <div class="form-group"><label>Niveau numérique *</label><input class="form-control" name="levelNumber" type="number" required min="-5" max="200" placeholder="0"></div>
+            <div class="form-group full"><button class="btn btn-ghost" type="submit" ${canWrite?'':'disabled'}>+ Ajouter un étage</button></div>
+          </form>
+        </div>`;
+      }).join('')||'<div class="empty">Aucun bâtiment. Ajoutez le premier bâtiment pour organiser les chambres.</div>'}
+    </div>`;
+  openModal('Bâtiments & étages',content,`<button class="btn btn-ghost" onclick="closeModal()">Fermer</button>`);
+}
+async function createBuilding(e){
+  e.preventDefault();
+  const name=document.getElementById('newBuildingName').value.trim();
+  const code=document.getElementById('newBuildingCode').value.trim()||null;
+  const description=document.getElementById('newBuildingDescription').value.trim()||null;
+  if(!name||db.batiments.some(b=>b.name.toLowerCase()===name.toLowerCase())){toast('Nom de bâtiment vide ou déjà utilisé.','warning');return;}
+  const {data,error}=await sb.from('hotel_buildings').insert({hotel_id:db.hotelId,name,code,description}).select('*').single();
+  if(error){toast('Création impossible : '+error.message,'danger');return;}
+  db.batiments.push(data);openStructureManager();renderRooms();persistLocal();toast('Bâtiment ajouté.');
+}
+async function createFloor(e,buildingId){
+  e.preventDefault();
+  const form=e.currentTarget,name=form.elements.floorName.value.trim(),level=parseInt(form.elements.levelNumber.value,10);
+  if(!name||!Number.isInteger(level)||level < -5||level > 200){toast('Nom ou niveau invalide.','warning');return;}
+  if(db.etages.some(f=>f.building_id===buildingId&&f.level_number===level)){toast('Ce niveau existe déjà dans ce bâtiment.','warning');return;}
+  const {data,error}=await sb.from('hotel_floors').insert({hotel_id:db.hotelId,building_id:buildingId,name,level_number:level,sort_order:level}).select('*').single();
+  if(error){toast('Création impossible : '+error.message,'danger');return;}
+  db.etages.push(data);openStructureManager();persistLocal();toast('Étage ajouté.');
+}
+async function renameBuilding(id){
+  const b=db.batiments.find(x=>x.id===id);if(!b)return;
+  const name=prompt('Nouveau nom du bâtiment',b.name)?.trim();if(!name||name===b.name)return;
+  const {data,error}=await sb.from('hotel_buildings').update({name,updated_at:new Date().toISOString()}).eq('id',id).eq('hotel_id',db.hotelId).select('*').single();
+  if(error){toast('Modification impossible : '+error.message,'danger');return;}
+  b.name=data.name;db.chambres.filter(r=>r.buildingId===id).forEach(r=>r.bloc=data.name);persistLocal();openStructureManager();renderRooms();saveDB();
+}
+async function toggleBuilding(id){
+  const b=db.batiments.find(x=>x.id===id);if(!b)return;
+  if(b.is_active&&db.chambres.some(r=>r.buildingId===id)){toast('Déplacez d’abord les chambres de ce bâtiment avant de le désactiver.','warning');return;}
+  const {data,error}=await sb.from('hotel_buildings').update({is_active:!b.is_active,updated_at:new Date().toISOString()}).eq('id',id).eq('hotel_id',db.hotelId).select('*').single();
+  if(error){toast('Modification impossible : '+error.message,'danger');return;}
+  b.is_active=data.is_active;persistLocal();openStructureManager();renderRooms();
+}
+async function renameFloor(id){
+  const f=db.etages.find(x=>x.id===id);if(!f)return;
+  const name=prompt('Nouveau nom de l’étage',f.name)?.trim();if(!name||name===f.name)return;
+  const {data,error}=await sb.from('hotel_floors').update({name,updated_at:new Date().toISOString()}).eq('id',id).eq('hotel_id',db.hotelId).select('*').single();
+  if(error){toast('Modification impossible : '+error.message,'danger');return;}
+  f.name=data.name;persistLocal();openStructureManager();renderRooms();
+}
+async function deleteFloor(id){
+  const f=db.etages.find(x=>x.id===id);if(!f)return;
+  if(db.chambres.some(r=>r.floorId===id)){toast('Impossible : déplacez d’abord les chambres de cet étage.','warning');return;}
+  if(!confirm('Supprimer cet étage ?'))return;
+  const {error}=await sb.from('hotel_floors').delete().eq('id',id).eq('hotel_id',db.hotelId);
+  if(error){toast('Suppression impossible : '+error.message,'danger');return;}
+  db.etages=db.etages.filter(x=>x.id!==id);persistLocal();openStructureManager();renderRooms();
+}
 // ============ CLIENTS ============
 function renderClients(){
   const q = (document.getElementById('clientSearch')?.value||'').toLowerCase();
@@ -6609,7 +6732,7 @@ function refreshRoomStatus(id){
  const rs=db.reservations.filter(r=>r.chambreId===id);
  ch.statut=rs.some(r=>r.statut==='checkin')?'occupee':rs.some(r=>r.statut==='confirmee')?'reservee':'libre';
 }
-function clearSensitiveState(){for(const [key]of CORE)db[key]=[];for(const key of MODULES)db[key]=key==='config'?{...defaultConfig}:[];db.auditLog=[];db.users=[];}
+function clearSensitiveState(){for(const [key]of CORE)db[key]=[];db.batiments=[];db.etages=[];for(const key of MODULES)db[key]=key==='config'?{...defaultConfig}:[];db.auditLog=[];db.users=[];}
 function persistLocal(){
  try{db.users=[];localStorage.setItem(STORE_KEY,JSON.stringify(db));}
  catch(error){window.hotelSyncPending=true;console.error('Cache indisponible',error);toast('Impossible de conserver une copie locale : exportez les données avant de fermer','danger');}
@@ -6666,13 +6789,15 @@ async function loadCloudState({preserveLocalModules=true}={}){
  if(!stillCurrent())throw new Error('Contexte hôtel changé : chargement abandonné');
  const cached={};
  if(preserveLocalModules&&localOwner===owner&&isManager())for(const name of MODULES)if((legacyCache?.[name]??db[name])!==undefined)cached[name]=structuredClone(legacyCache?.[name]??db[name]);
- const tables=await Promise.all(CORE.map(x=>readAll(x[1],owner)));const modules=await readAll('app_collections',owner);
+ const [tables,modules,buildings,floors]=await Promise.all([Promise.all(CORE.map(x=>readAll(x[1],owner))),readAll('app_collections',owner),readAll('hotel_buildings',owner),readAll('hotel_floors',owner)]);
  if(!stillCurrent())throw new Error('Contexte hôtel changé : chargement abandonné');
  clearSensitiveState();cloudBaseline.clear();baselineVersions.clear();
  CORE.forEach(([key,table,toDb,fromDb],i)=>{
   db[key]=tables[i].map(fromDb);
   for(const row of tables[i])baselineVersions.set(table+':'+row.id,row.version);
  });
+ db.batiments=buildings.map(x=>({...x}));
+ db.etages=floors.map(x=>({...x}));
  for(const name of MODULES)if(moduleAccessible(name)&&cached[name]!==undefined)db[name]=cached[name];
  for(const row of modules){if(MODULES.includes(row.name)&&moduleAccessible(row.name)){db[row.name]=row.data;baselineVersions.set('app_collections:'+row.id,row.version);}}
  for(const[key,row]of snapshotRows()){
@@ -6856,6 +6981,46 @@ function mountHotelSelector(hotels,selected){
  try{cloudReady=false;db.hotelId=select.value;localStorage.setItem('soonre-hotel:'+db.currentUser.id,db.hotelId);await loadCloudState();showApp();}catch(error){db.hotelId=old;select.value=old;localStorage.setItem('soonre-hotel:'+db.currentUser.id,old);toast(error.message,'danger');}finally{select.disabled=false;}
  };
 }
+function addOnboardingBuilding(){
+ const host=document.getElementById('onboardingBuildings');if(!host)return;
+ const card=document.createElement('div');card.className='card onboarding-building';
+ card.innerHTML='<div class="form-grid"><div class="form-group"><label>Nom du bâtiment *</label><input class="form-control" data-building-name maxlength="120" placeholder="Ex. Bâtiment principal"></div><div class="form-group"><label>Code (facultatif)</label><input class="form-control" data-building-code maxlength="30" placeholder="BAT-A"></div></div><div class="onboarding-floors"><div class="form-grid onboarding-floor"><div class="form-group"><label>Nom de l’étage *</label><input class="form-control" data-floor-name maxlength="100" placeholder="Rez-de-chaussée"></div><div class="form-group"><label>Niveau numérique *</label><input class="form-control" data-floor-level type="number" min="-5" max="200" placeholder="0"></div><div class="form-group"><button type="button" class="btn btn-sm btn-ghost" onclick="removeOnboardingFloor(this)">Retirer cet étage</button></div></div></div><div class="platform-actions" style="margin-top:10px"><button type="button" class="btn btn-sm btn-ghost" onclick="addOnboardingFloor(this)">+ Ajouter un étage</button><button type="button" class="btn btn-sm btn-danger" onclick="removeOnboardingBuilding(this)">Retirer ce bâtiment</button></div>';
+ host.append(card);
+}
+function addOnboardingFloor(button){
+ const host=button.closest('.onboarding-building')?.querySelector('.onboarding-floors');if(!host)return;
+ const row=document.createElement('div');row.className='form-grid onboarding-floor';
+ row.innerHTML='<div class="form-group"><label>Nom de l’étage *</label><input class="form-control" data-floor-name maxlength="100" placeholder="Étage 1"></div><div class="form-group"><label>Niveau numérique *</label><input class="form-control" data-floor-level type="number" min="-5" max="200" placeholder="1"></div><div class="form-group"><button type="button" class="btn btn-sm btn-ghost" onclick="removeOnboardingFloor(this)">Retirer cet étage</button></div>';
+ host.append(row);
+}
+function removeOnboardingBuilding(button){button.closest('.onboarding-building')?.remove();}
+function removeOnboardingFloor(button){button.closest('.onboarding-floor')?.remove();}
+function collectOnboardingBuildings(form){
+ const result=[];
+ for(const card of form.querySelectorAll('.onboarding-building')){
+  const name=card.querySelector('[data-building-name]')?.value.trim()||'';
+  const code=card.querySelector('[data-building-code]')?.value.trim()||'';
+  const rows=[...card.querySelectorAll('.onboarding-floor')];
+  const entered=!!name||rows.some(row=>(row.querySelector('[data-floor-name]')?.value.trim()||'')!==''||(row.querySelector('[data-floor-level]')?.value||'')!=='');
+  if(!entered)continue;
+  if(!name)throw new Error('Chaque bâtiment renseigné doit avoir un nom.');
+  const floors=[];
+  for(const row of rows){
+   const floorName=row.querySelector('[data-floor-name]')?.value.trim()||'';
+   const rawLevel=row.querySelector('[data-floor-level]')?.value??'';
+   if(!floorName&&!rawLevel)continue;
+   const level=Number(rawLevel);
+   if(!floorName||rawLevel===''||!Number.isInteger(level)||level < -5||level > 200)throw new Error('Chaque étage doit avoir un nom et un niveau numérique valide.');
+   if(floors.some(f=>f.level_number===level))throw new Error('Deux étages d’un même bâtiment ne peuvent pas avoir le même niveau numérique.');
+   floors.push({name:floorName,level_number:level});
+  }
+  if(!floors.length)throw new Error('Chaque bâtiment doit avoir au moins un étage.');
+  if(result.some(b=>b.name.toLocaleLowerCase('fr')===name.toLocaleLowerCase('fr')))throw new Error('Les noms des bâtiments doivent être uniques.');
+  result.push({name,code:code||null,floors});
+ }
+ if(result.length>30)throw new Error('30 bâtiments maximum lors de la création.');
+ return result;
+}
 function openHotelModal(){
  if(!canCreateHotel()){toast('Création réservée au Super Administrateur','warning');return;}
  if(hotelCreationBusy)return;
@@ -6865,7 +7030,28 @@ function openHotelModal(){
     <div class="form-group full"><label>Nom de l’hôtel *</label><input id="hotelName" class="form-control" required maxlength="120" autocomplete="organization"></div>
     <div class="form-group full"><label>Ville *</label><input id="hotelCity" class="form-control" required maxlength="80" autocomplete="address-level2"></div>
    </div>
-   <p style="margin-top:12px;color:var(--muted)">Après la création, sélectionnez l’hôtel en haut de l’écran, puis complétez ses coordonnées et ses taux dans Paramètres. Ajoutez ensuite ses chambres et ses tarifs dans Chambres.</p>
+   <div class="card" style="margin-top:14px">
+    <div class="card-header"><h3>Configuration initiale des bâtiments et étages</h3></div>
+    <p style="color:var(--muted)">Décrivez la structure réelle de l’établissement. Vous pouvez ajouter plusieurs bâtiments et plusieurs niveaux pour chacun. Cette étape est facultative : laissez les champs vides pour la compléter plus tard.</p>
+    <div id="onboardingBuildings">
+     <div class="card onboarding-building">
+      <div class="form-grid">
+       <div class="form-group"><label>Nom du bâtiment</label><input class="form-control" data-building-name maxlength="120" placeholder="Ex. Bâtiment principal"></div>
+       <div class="form-group"><label>Code (facultatif)</label><input class="form-control" data-building-code maxlength="30" placeholder="BAT-A"></div>
+      </div>
+      <div class="onboarding-floors">
+       <div class="form-grid onboarding-floor">
+        <div class="form-group"><label>Nom de l’étage</label><input class="form-control" data-floor-name maxlength="100" placeholder="Rez-de-chaussée"></div>
+        <div class="form-group"><label>Niveau numérique</label><input class="form-control" data-floor-level type="number" min="-5" max="200" placeholder="0"></div>
+        <div class="form-group"><button type="button" class="btn btn-sm btn-ghost" onclick="removeOnboardingFloor(this)">Retirer cet étage</button></div>
+       </div>
+      </div>
+      <div class="platform-actions" style="margin-top:10px"><button type="button" class="btn btn-sm btn-ghost" onclick="addOnboardingFloor(this)">+ Ajouter un étage</button><button type="button" class="btn btn-sm btn-danger" onclick="removeOnboardingBuilding(this)">Retirer ce bâtiment</button></div>
+     </div>
+    </div>
+    <button type="button" class="btn btn-ghost" onclick="addOnboardingBuilding()">+ Ajouter un bâtiment</button>
+   </div>
+   <p style="margin-top:12px;color:var(--muted)">Après la création, complétez les coordonnées et les taux dans Paramètres, puis ajoutez les chambres et leurs tarifs dans Chambres.</p>
   </form>`,
   `<button class="btn btn-ghost" onclick="closeModal()">Annuler</button><button id="saveHotelButton" class="btn btn-primary" onclick="document.getElementById('hotelForm').requestSubmit()">Créer l’hôtel</button>`);
 }
@@ -6876,12 +7062,13 @@ async function saveHotel(event){
  const form=document.getElementById('hotelForm');if(!form)return;
  const nom=document.getElementById('hotelName').value.trim(),ville=document.getElementById('hotelCity').value.trim();
  if(!nom||nom.length>120||!ville||ville.length>80){toast('Renseignez un nom et une ville valides','warning');return;}
+ let p_buildings;try{p_buildings=collectOnboardingBuildings(form);}catch(error){toast(error.message,'warning');return;}
  if(!cloudReady||recoveryBlocked){toast('Connectez-vous et récupérez les sauvegardes en attente avant de créer un hôtel','warning');return;}
  hotelCreationBusy=true;
  const button=document.getElementById('saveHotelButton');button.disabled=true;button.textContent='Création en cours…';document.getElementById('addHotelButton')?.setAttribute('disabled','');
  try{
   await queueCloudSync();if(window.hotelSyncPending||recoveryBlocked){toast('Terminez la sauvegarde avant de créer un hôtel','warning');return;}
-  const {data,error}=await callServerRPC('creer_hotel',{p_nom:nom,p_ville:ville});
+  const {data,error}=await callServerRPC('creer_hotel_configure',{p_nom:nom,p_ville:ville,p_buildings});
   if(error){toast('Création non confirmée : '+error.message+'. Vous pouvez réessayer avec le même nom et la même ville.','danger');return;}
   if(!data?.id||!data.nom)throw new Error('Réponse du serveur incomplète');
   const hotels=availableHotels.filter(h=>h.id!==data.id);hotels.push({id:data.id,nom:data.nom});mountHotelSelector(hotels,db.hotelId);

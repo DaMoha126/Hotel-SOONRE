@@ -1007,15 +1007,12 @@ textarea.form-control{min-height:80px;resize:vertical}
             </select>
           </div>
           <div class="form-group">
-            <label>Bloc</label>
+            <label>Bâtiment</label>
             <select class="form-control" id="roomBlocFilter" onchange="renderRooms()">
-              <option value="">Tous blocs</option>
-              <option>Bloc 01 — MONUC / RDC</option>
-              <option>Bloc 02 — ONUCI / RCI</option>
-              <option>Bloc 03 — AES / VIP CEDEAO</option>
-              <option>Bloc 04 — Bungalows</option>
+              <option value="">Tous bâtiments</option>
             </select>
           </div>
+          <button class="btn btn-ghost" onclick="openStructureManager()">🏢 Bâtiments & étages</button>
           <button class="btn btn-primary" onclick="openRoomModal()">+ Ajouter chambre</button>
           <button class="btn btn-ghost" onclick="switchRoomView()">📋 Vue tableau</button>
         </div>

@@ -569,21 +569,22 @@
   }
 
   function limitOverrideModal(hotelId, resourceKey) {
-    if (!['rooms','users'].includes(resourceKey)) return;
+    if (!['rooms','users','buildings'].includes(resourceKey)) return;
     const hotel = (platformData.hotels || []).find((item) => item.id === hotelId);
     const existing = (platformData.limitOverrides || []).find((item) => item.hotel_id === hotelId && item.resource_key === resourceKey);
     const active = existing?.active && (!existing.expires_at || new Date(existing.expires_at) > new Date());
     const usage = (platformData.usage || []).find((item) => item.hotel_id === hotelId) || {};
-    const used = resourceKey === 'rooms' ? Number(usage.rooms_count || 0) : Number(usage.active_users_count || 0);
-    const currentLimit = resourceKey === 'rooms' ? usage.room_limit : usage.user_limit;
+    const resourceLabels = {rooms:'Chambres',users:'Comptes utilisateurs actifs',buildings:'Bâtiments actifs'};
+    const used = Number(resourceKey === 'rooms' ? usage.rooms_count || 0 : resourceKey === 'users' ? usage.active_users_count || 0 : usage.buildings_count || 0);
+    const currentLimit = resourceKey === 'rooms' ? usage.room_limit : resourceKey === 'users' ? usage.user_limit : usage.building_limit;
     const body = '<form id="platformLimitOverrideForm">' +
       '<p class="platform-muted">Hôtel : <strong>' + esc(hotel?.nom || '—') + '</strong></p>' +
-      '<p>Ressource : <strong>' + (resourceKey === 'rooms' ? 'Chambres' : 'Comptes utilisateurs actifs') + '</strong> · Utilisation : <strong>' + used + '</strong> · Limite actuelle : <strong>' + esc(currentLimit == null ? 'Non définie / illimitée' : currentLimit) + '</strong></p>' +
+      '<p>Ressource : <strong>' + resourceLabels[resourceKey] + '</strong> · Utilisation : <strong>' + used + '</strong> · Limite actuelle : <strong>' + esc(currentLimit == null ? 'Non définie / illimitée' : currentLimit) + '</strong></p>' +
       '<div class="form-group"><label>Nouvelle limite exceptionnelle</label><input id="platformLimitValue" type="number" min="0" step="1" class="form-control" value="' + esc(active && existing.limit_value != null ? existing.limit_value : '') + '" placeholder="Vide = sans limite pendant l’exception"></div>' +
       '<div class="form-group"><label>Motif obligatoire (5 à 500 caractères)</label><textarea id="platformLimitReason" class="form-control" rows="3" minlength="5" maxlength="500" required>' + esc(existing?.reason || '') + '</textarea></div>' +
       '<div class="form-group"><label>Date de fin (facultative)</label><input id="platformLimitExpiry" type="datetime-local" class="form-control" value="' + esc(existing?.expires_at ? new Date(existing.expires_at).toISOString().slice(0,16) : '') + '"></div>' +
       '<p class="platform-note">Cette exception remplace temporairement la limite de la formule. Une valeur vide signifie illimité. Chaque modification est inscrite dans le journal global.</p></form>';
-    openModal('Exception de quota · ' + (resourceKey === 'rooms' ? 'Chambres' : 'Comptes'), body,
+    openModal('Exception de quota · ' + resourceLabels[resourceKey], body,
       '<button class="btn btn-ghost" onclick="closeModal()">Annuler</button>' +
       (active ? '<button class="btn btn-ghost" id="platformLimitClear">Retirer l’exception</button>' : '') +
       '<button class="btn btn-primary" id="platformLimitSave">Enregistrer l’exception</button>');
@@ -939,19 +940,22 @@
       const usage = usageByHotel[hotel.id] || {};
       const roomState = quotaLabel(Number(usage.rooms_count || 0), usage.room_limit, usage.room_override);
       const userState = quotaLabel(Number(usage.active_users_count || 0), usage.user_limit, usage.user_override);
-      const warning = roomState === 'Limite atteinte' || userState === 'Limite atteinte'
-        ? 'Limite atteinte' : roomState === 'Proche de la limite' || userState === 'Proche de la limite'
+      const buildingState = quotaLabel(Number(usage.buildings_count || 0), usage.building_limit, usage.building_override);
+      const warning = [roomState,userState,buildingState].includes('Limite atteinte')
+        ? 'Limite atteinte' : [roomState,userState,buildingState].includes('Proche de la limite')
           ? 'Surveillance' : 'Normal';
       return '<tr><td><strong>' + esc(hotel.nom) + '</strong><div class="platform-muted">' + esc(hotel.status) + '</div></td>' +
         '<td><strong>' + Number(usage.rooms_count || 0) + '</strong> / ' + esc(usage.room_limit == null ? (usage.room_override ? '∞' : '—') : usage.room_limit) +
         '<div class="platform-muted">' + esc(roomState) + '</div></td>' +
         '<td><strong>' + Number(usage.active_users_count || 0) + '</strong> / ' + esc(usage.user_limit == null ? (usage.user_override ? '∞' : '—') : usage.user_limit) +
         '<div class="platform-muted">' + esc(userState) + '</div></td>' +
-        '<td><span class="platform-muted">Non mesuré</span></td>' +
+        '<td><strong>' + Number(usage.buildings_count || 0) + '</strong> / ' + esc(usage.building_limit == null ? (usage.building_override ? '∞' : '—') : usage.building_limit) +
+        '<div class="platform-muted">' + esc(buildingState) + '</div></td>' +
         '<td><span class="badge ' + (warning === 'Limite atteinte' ? 'badge-danger' : warning === 'Surveillance' ? 'badge-warning' : 'badge-success') + '">' + warning + '</span></td>' +
         '<td><div class="platform-actions">' +
         '<button class="btn btn-ghost btn-sm" data-action="limit-override" data-hotel-id="' + esc(hotel.id) + '" data-resource="rooms">Exception chambres</button>' +
         '<button class="btn btn-ghost btn-sm" data-action="limit-override" data-hotel-id="' + esc(hotel.id) + '" data-resource="users">Exception comptes</button>' +
+        '<button class="btn btn-ghost btn-sm" data-action="limit-override" data-hotel-id="' + esc(hotel.id) + '" data-resource="buildings">Exception bâtiments</button>' +
         '</div></td></tr>';
     }).join('') || '<tr><td colspan="6">Aucun hôtel à mesurer.</td></tr>';
 
@@ -1073,9 +1077,9 @@
       '<section class="platform-panel" id="platform-panel-hotels"><div class="platform-section-head"><div><h2>Tous les hôtels</h2><p>Ouvre un espace hôtel ou modifie sa fiche et son statut.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformHotelSearch" type="search" placeholder="Rechercher un hôtel…"></div></div>' +
       '<div class="platform-hotel-grid" id="platformHotelGrid">' + hotelCards + '</div></section>' +
-      '<section class="platform-panel" id="platform-panel-usage" hidden><div class="platform-section-head"><div><h2>Consommation & limites</h2><p>Mesures réelles des chambres et des comptes actifs, alertes à 80 %, et exceptions temporaires contrôlées.</p></div></div>' +
+      '<section class="platform-panel" id="platform-panel-usage" hidden><div class="platform-section-head"><div><h2>Consommation & limites</h2><p>Mesures réelles des chambres, comptes actifs et bâtiments, alertes à 80 %, et exceptions temporaires contrôlées.</p></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Hôtel</th><th>Chambres</th><th>Comptes actifs</th><th>Bâtiments</th><th>État</th><th>Exceptions</th></tr></thead><tbody>' + usageRows + '</tbody></table></div>' +
-      '<p class="platform-note">Les quotas ne s’appliquent que lorsqu’un abonnement actif est lié à une formule publiée avec une limite définie. Les exceptions Super Administrateur sont journalisées. Le suivi des bâtiments est indisponible : Hotel Soonré ne possède pas encore de registre structuré des bâtiments. Les seuils d’alerte sont informatifs et fixés à 80 % ; ils ne modifient pas les quotas.</p></section>' +
+      '<p class="platform-note">Les quotas ne s’appliquent que lorsqu’un abonnement actif est lié à une formule publiée avec une limite définie. Les exceptions Super Administrateur sont journalisées. Le suivi des bâtiments s’appuie sur le registre structuré des bâtiments et étages. Les seuils d’alerte sont informatifs et fixés à 80 % ; ils ne modifient pas les quotas.</p></section>' +
       '<section class="platform-panel" id="platform-panel-users" hidden><div class="platform-section-head"><div><h2>Utilisateurs de la plateforme</h2><p>Comptes de tous les hôtels. Les rôles disponibles restent soumis aux permissions serveur existantes.</p></div>' +
       '<div class="platform-toolbar"><input class="form-control platform-search" id="platformUserSearch" type="search" placeholder="Nom, identifiant ou hôtel…"><button class="btn btn-primary" data-action="user-create">+ Créer un compte</button></div></div>' +
       '<div class="platform-table-wrap"><table><thead><tr><th>Utilisateur</th><th>Hôtel</th><th>Rôle</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="platformUserRows">' + userRows + '</tbody></table></div>' +
