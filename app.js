@@ -150,7 +150,7 @@ function hasAppPermission(permission){
   const user=db.currentUser;
   if(!user||!permission)return false;
   if(user.role==='Super Administrateur')return true;
-  if(user.permissions&&typeof user.permissions==='object')return user.permissions[permission]===true;
+  if(user.permissions&&typeof user.permissions==='object'){if(permission==='users.read'&&user.permissions['users.manage']===true)return true;return user.permissions[permission]===true;}
   if(['Directeur Général','Gérant'].includes(user.role))return true;
   const reception=new Set([
     'dashboard.view','bookings.read','bookings.create','bookings.update','bookings.checkin',
@@ -2001,7 +2001,7 @@ async function changerMonMotDePasse(e){
   toast('Mot de passe changé');
 }
 function reinitialiserMotDePasse(userId, nom='cet utilisateur'){
-  if(!requireManager())return;
+  if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
   openModal('Réinitialiser le mot de passe',`
     <p>Nouveau mot de passe pour <strong>${escapeHtml(nom)}</strong> :</p>
     <form id="rpForm" onsubmit="confirmerReinitialisation(event,'${escapeInline(userId)}')">
@@ -2011,7 +2011,7 @@ function reinitialiserMotDePasse(userId, nom='cet utilisateur'){
      <button class="btn btn-primary" onclick="document.getElementById('rpForm').requestSubmit()">Réinitialiser</button>`);
 }
 async function confirmerReinitialisation(e, userId){
-  e.preventDefault();
+  e.preventDefault();if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
   const nouveau = document.getElementById('rpNouveau').value;
   if(nouveau.length<12){ toast('12 caractères minimum','warning'); return; }
   const { error } = await sb.functions.invoke('reset-password', { body:{ userId, newPassword: nouveau } });
@@ -2062,12 +2062,12 @@ async function renderUsers(){
       <td><strong>${escapeHtml(u.nom)}</strong></td>
       <td><span class="badge badge-neutral">${escapeHtml(u.role)}</span></td>
       <td>${statutBadge(u.actif?'actif':'inactif')}</td>
-      <td>${canManageProfile(u)?`<button class="btn btn-sm btn-ghost" onclick="editUser('${escapeInline(u.id)}')">✎ Modifier</button>`:''}<button class="btn btn-sm btn-ghost" onclick="reinitialiserMotDePasse('${escapeInline(u.id)}')">🔑 Réinitialiser</button></td>
+      <td>${canManageProfile(u)?`<button class="btn btn-sm btn-ghost" onclick="editUser('${escapeInline(u.id)}')">✎ Modifier</button><button class="btn btn-sm btn-ghost" onclick="reinitialiserMotDePasse('${escapeInline(u.id)}','${escapeInline(u.nom)}')">🔑 Réinitialiser</button>`:''}</td>
     </tr>
   `).join('') || '<tr><td colspan="5">Aucun compte pour l\'instant</td></tr>';
 }
 function openUserModal(){
-  if(!requireManager())return;
+  if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
   const rolesDisponibles = db.currentUser.role==='Super Administrateur'?['Directeur Général','Gérant','Accueil / Réception','Ménage','Maintenance']:db.currentUser.role==='Directeur Général'?['Gérant','Accueil / Réception','Ménage','Maintenance']:['Accueil / Réception','Ménage','Maintenance'];
   openModal('Nouvel utilisateur',`
     <form id="usForm" onsubmit="saveUser(event)">
@@ -2085,7 +2085,7 @@ function openUserModal(){
 }
 async function saveUser(e){
   e.preventDefault();
-  if(!requireManager())return;
+  if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
   const login = document.getElementById('usLogin').value.trim();
   const password = document.getElementById('usPass').value;
   const nom = document.getElementById('usNom').value.trim();
@@ -2100,10 +2100,10 @@ async function saveUser(e){
 }
 function canManageProfile(user){
  const rank=role=>({'Super Administrateur':4,'Directeur Général':3,'Gérant':2,'Accueil / Réception':1,'Ménage':1,'Maintenance':1}[role]||0);
- return isManager()&&user.id!==db.currentUser.id&&rank(user.role)<rank(db.currentUser.role);
+ return hasAppPermission('users.manage')&&user.id!==db.currentUser.id&&user.role!=='Super Administrateur'&&rank(user.role)<=rank(db.currentUser.role);
 }
 async function editUser(id){
- if(!requireManager())return;
+ if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
  const owner=db.hotelId,actor=db.currentUser.id;
  const {data:user,error}=await sb.from('profiles').select('id,nom,role,actif').eq('hotel_id',owner).eq('id',id).single();
  if(owner!==db.hotelId||actor!==db.currentUser?.id)return;
@@ -2113,7 +2113,7 @@ async function editUser(id){
  const form=document.getElementById('editUserForm');form.dataset.hotelId=owner;form.dataset.actorId=actor;
 }
 async function saveEditedUser(event,id){
- event.preventDefault();if(!requireManager())return;
+ event.preventDefault();if(!hasAppPermission('users.manage')){toast('Gestion des comptes non autorisée','warning');return;}
  const form=document.getElementById('editUserForm');
  if(!form||form.dataset.submitting==='true')return;
  if(form.dataset.hotelId!==db.hotelId||form.dataset.actorId!==db.currentUser.id){toast('Hôtel changé : rouvrez le compte','warning');return;}
